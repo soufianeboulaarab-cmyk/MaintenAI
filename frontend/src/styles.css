@@ -1,0 +1,29 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #182633;
+  background: #f2f5f6;
+  line-height: 1.5;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+.shell { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 100vh; }
+aside { background: #142934; color: #ecf7f7; padding: 1.5rem 1rem; }
+.brand { font-size: 1.45rem; font-weight: 750; margin: 0 0.65rem 2rem; }
+nav { display: grid; gap: 0.3rem; }
+nav a { color: inherit; text-decoration: none; padding: 0.55rem 0.65rem; border-radius: 0.4rem; }
+nav a:hover, nav a.active { background: #254754; }
+.workspace header { display: flex; justify-content: flex-end; background: white; border-bottom: 1px solid #dce5e7; padding: 1rem 2rem; }
+.api-status { display: flex; align-items: center; gap: 0.8rem; }
+.api-status .available { color: #17633c; }
+button { padding: 0.4rem 0.7rem; border: 1px solid #9bafb5; border-radius: 0.4rem; color: inherit; background: white; font: inherit; cursor: pointer; }
+button:disabled { cursor: wait; opacity: 0.65; }
+main { padding: clamp(1rem, 5vw, 3rem); }
+h1 { margin: 0 0 1rem; font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.15; }
+.panel { max-width: 48rem; background: white; border: 1px solid #dce5e7; padding: 1.1rem 1.3rem; border-radius: 0.6rem; }
+.panel p { margin: 0; }
+@media (max-width: 680px) {
+  .shell { grid-template-columns: 1fr; }
+  .brand { margin-bottom: 0.75rem; }
+  nav { display: flex; flex-wrap: wrap; }
+  .workspace header { padding-inline: 1rem; }
+}
