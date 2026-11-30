@@ -16,31 +16,23 @@ services:
       retries: 20
     networks: [data]
 
-  migrate:
-    image: maintenai-backend:local
-    pull_policy: never
-    command: ["npm", "run", "db:deploy"]
-    environment:
-      DATABASE_URL: &database_url "postgresql://${POSTGRES_USER:-maintenai}:${POSTGRES_PASSWORD:?Copiez .env.example vers .env}@postgres:5432/${POSTGRES_DB:-maintenai}"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks: [data]
-
   backend:
     image: maintenai-backend:local
     build: ./backend
     environment:
-      DATABASE_URL: *database_url
+      DATABASE_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-maintenai}
+      DATABASE_USER: ${POSTGRES_USER:-maintenai}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Copiez .env.example vers .env}
+      BASELINE_PRISMA_SCHEMA: ${BASELINE_PRISMA_SCHEMA:-false}
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/ready"]
       interval: 5s
       timeout: 4s
       retries: 12
-      start_period: 5s
+      start_period: 20s
     networks: [web, data]
 
   frontend:

@@ -1,13 +1,13 @@
 # MaintenAI
 
-Fondations du projet de supervision et de maintenance prédictive. Le monorepo réunit React, Express, PostgreSQL, Prisma et FastAPI.
+Fondations du projet de supervision et de maintenance prédictive. Le monorepo réunit React/TypeScript, Java 21, Spring Boot et Hibernate, PostgreSQL et FastAPI.
 
 ## Phase 2
 
 | Volet | Résultat |
 |---|---|
 | Frontend | Navigation et pages de départ, vérification de l’API |
-| Backend | Structure Express, route de santé, disponibilité PostgreSQL et première migration Sites et Machines |
+| Backend | API Spring MVC, entités et dépôts Sites et Machines avec Spring Data JPA et Hibernate, migrations SQL avec Flyway |
 | ML | Environnement Python, FastAPI, échantillon synthétique et script d’exploration |
 | DevOps | Dockerfiles, Compose, vérifications GitHub Actions et procédure de contribution |
 
@@ -25,33 +25,50 @@ docker compose up -d --no-build
 docker compose ps -a
 ~~~
 
-Ouvrir [MaintenAI](http://127.0.0.1:8080/). Vérifier [la connexion API et PostgreSQL](http://127.0.0.1:8080/api/ready). La migration Prisma est appliquée par le service ponctuel `migrate`, qui doit se terminer avec le code 0. Le frontend est le seul service publié sur l’hôte par défaut.
+Ouvrir [MaintenAI](http://127.0.0.1:8080/). Vérifier [la connexion API et PostgreSQL](http://127.0.0.1:8080/api/ready). Flyway applique les migrations SQL au démarrage du backend, puis Hibernate valide le schéma. Le frontend attend que le backend puisse interroger PostgreSQL. Le frontend est le seul service publié sur l’hôte par défaut.
 
 ~~~powershell
 docker compose logs -f backend frontend ml-service
 docker compose down
 ~~~
 
-Le volume PostgreSQL est conservé à l’arrêt. Les identifiants de `.env.example` sont réservés à la machine locale. Si tu ajustes les valeurs utilisées dans l’URL Compose, choisis des caractères compatibles avec un identifiant ou un mot de passe d’URL. Le port web peut être changé dans `.env`.
+Le volume PostgreSQL est conservé à l’arrêt. Les identifiants de `.env.example` sont réservés à la machine locale. Le port web peut être changé dans `.env`.
+
+## Reprendre une base créée avec Prisma
+
+Sur une base neuve, Flyway exécute la migration V1. Si le volume PostgreSQL contient déjà le schéma initial de MaintenAI, conserve le volume et vérifie que la migration Prisma `20261128000000_init` est terminée et que les tables `industrial_site` et `machine` existent. Sauvegarde la base, puis ajoute `BASELINE_PRISMA_SCHEMA=true` dans le fichier `.env` à la racine pour le premier démarrage avec Compose. En exécution locale, définis la même variable dans l’environnement du backend.
+
+Flyway enregistre la version 1 comme déjà appliquée et conserve les données. Après le premier démarrage réussi, retire la variable. Les migrations suivantes seront appliquées par Flyway dans les deux cas.
 
 ## Travailler sans conteneurs applicatifs
 
-Prérequis. Node.js 24.11 ou ultérieur sur la série 24, npm, Python 3.14 et PostgreSQL 17. Pour lancer seulement PostgreSQL avec Docker, depuis la racine après avoir créé `.env`.
+Prérequis. JDK 21 et Maven 3.9 pour le backend, Node.js 24.11 ou ultérieur sur la série 24 et npm pour le frontend, Python 3.14 pour le service ML, et PostgreSQL 17. Pour lancer seulement PostgreSQL avec Docker, depuis la racine après avoir créé `.env`.
 
 ~~~powershell
 docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
 ~~~
 
-Il est aussi possible d’utiliser une instance PostgreSQL locale avec une base déjà créée. Adapter alors `DATABASE_URL`. Dans un premier terminal.
+Il est aussi possible d’utiliser une instance PostgreSQL locale avec une base déjà créée. Configurer le backend à l’aide des variables d’environnement ci-dessous. Adapter les valeurs à ton instance PostgreSQL. Dans un premier terminal PowerShell.
 
 ~~~powershell
 cd backend
-Copy-Item .env.example .env
-npm.cmd ci
-npm.cmd run db:deploy
-npm.cmd run build
-npm.cmd run dev
+$env:DATABASE_JDBC_URL = 'jdbc:postgresql://localhost:5432/maintenai'
+$env:DATABASE_USER = 'maintenai'
+$env:DATABASE_PASSWORD = 'local_dev_only'
+mvn spring-boot:run
 ~~~
+
+Sous Bash, depuis la racine.
+
+~~~bash
+cd backend
+export DATABASE_JDBC_URL=jdbc:postgresql://localhost:5432/maintenai
+export DATABASE_USER=maintenai
+export DATABASE_PASSWORD=local_dev_only
+mvn spring-boot:run
+~~~
+
+Depuis `backend/`, `mvn verify` exécute les tests et construit `target/maintenai-backend.jar`. Pour inclure le test de persistance Hibernate, définis `MAINTENAI_POSTGRES_TEST=true` et pointe les variables de connexion vers une base PostgreSQL de test. Les routes `/health` et `/api/health` vérifient le processus. `/ready` et `/api/ready` vérifient PostgreSQL et répondent 503 si la base devient indisponible.
 
 Dans un deuxième terminal, à partir de la racine.
 
@@ -61,7 +78,7 @@ npm.cmd ci
 npm.cmd run dev
 ~~~
 
-Vite indique l’URL locale dans la console. Il transmet `/api` à Express sur le port 3000. Dans un troisième terminal, à partir de la racine.
+Vite indique l’URL locale dans la console. Il transmet `/api` au backend Spring Boot sur le port 3000. Dans un troisième terminal, à partir de la racine.
 
 ~~~powershell
 cd ml-service

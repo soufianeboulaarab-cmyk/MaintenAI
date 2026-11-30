@@ -3,7 +3,7 @@ name: MaintenAI CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/ci-java21-hibernate]
   workflow_dispatch:
 
 permissions:
@@ -31,20 +31,35 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_PASSWORD: local_ci_only
+      MAINTENAI_POSTGRES_TEST: 'true'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: maintenai
+          POSTGRES_USER: maintenai
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U maintenai -d maintenai"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-java@v5
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm run db:validate
-      - run: npm run build
-      - run: npm test
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - run: mvn -B verify
 
   ml:
     runs-on: ubuntu-latest
@@ -78,8 +93,7 @@ jobs:
           curl --fail --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 --silent http://127.0.0.1:8080/equipements | grep -q '<title>MaintenAI</title>'
           curl --fail --silent http://127.0.0.1:8080/api/ready | grep -q '"status":"ready"'
           test "$(docker compose exec -T postgres psql -U maintenai -d maintenai -Atc "SELECT to_regclass('public.machine')")" = machine
-          migration_id="$(docker compose ps -aq migrate)"
-          test "$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$migration_id")" = exited:0
+          test "$(docker compose exec -T postgres psql -U maintenai -d maintenai -Atc "SELECT success FROM flyway_schema_history WHERE version = '1'")" = t
       - name: Vérifier FastAPI
         run: |
           for attempt in {1..20}; do

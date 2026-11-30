@@ -1,11 +1,12 @@
-FROM node:24-bookworm-slim
+FROM maven:3.9.11-eclipse-temurin-21 AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-ENV NODE_ENV=production
-USER node
+COPY pom.xml .
+COPY src ./src
+RUN mvn -B -DskipTests package
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=build /app/target/maintenai-backend.jar ./app.jar
+USER 10001:10001
 EXPOSE 3000
-CMD ["node", "dist/server.js"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
