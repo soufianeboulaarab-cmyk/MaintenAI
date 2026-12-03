@@ -23,6 +23,8 @@ services:
       DATABASE_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-maintenai}
       DATABASE_USER: ${POSTGRES_USER:-maintenai}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Copiez .env.example vers .env}
+      KEYCLOAK_ISSUER_URI: http://127.0.0.1:8180/realms/maintenai
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/maintenai/protocol/openid-connect/certs
       BASELINE_PRISMA_SCHEMA: ${BASELINE_PRISMA_SCHEMA:-false}
     depends_on:
       postgres:
@@ -44,6 +46,42 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
     networks: [web]
 
+  keycloak-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-local_keycloak_only}
+    volumes:
+      - keycloak_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak", "-d", "keycloak"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [identity-data]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-local_keycloak_only}
+      KC_HOSTNAME_URL: http://127.0.0.1:8180
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USERNAME:-}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      MAINTENAI_WEB_ORIGIN: http://127.0.0.1:${WEB_PORT:-8080}
+    ports:
+      - "127.0.0.1:8180:8080"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    volumes:
+      - ./keycloak/maintenai-realm.json:/opt/keycloak/data/import/maintenai-realm.json:ro
+    networks: [web, identity-data]
+
   ml-service:
     build: ./ml-service
     healthcheck:
@@ -60,6 +98,9 @@ networks:
     internal: true
   inference:
     internal: true
+  identity-data:
+    internal: true
 
 volumes:
   pgdata:
+  keycloak_pgdata:

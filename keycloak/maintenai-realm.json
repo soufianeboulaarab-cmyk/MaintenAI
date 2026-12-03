@@ -1,0 +1,44 @@
+{
+  "realm": "maintenai",
+  "enabled": true,
+  "registrationAllowed": true,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      { "name": "SUPER_ADMIN" },
+      { "name": "INDUSTRIAL_ADMIN" },
+      { "name": "MAINTENANCE_MANAGER" },
+      { "name": "TECHNICIAN" },
+      { "name": "ANALYST" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "maintenai-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["${MAINTENAI_WEB_ORIGIN}/*", "http://127.0.0.1:5173/*"],
+      "webOrigins": ["${MAINTENAI_WEB_ORIGIN}", "http://127.0.0.1:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${MAINTENAI_WEB_ORIGIN}/connexion##http://127.0.0.1:5173/connexion"
+      },
+      "protocolMappers": [
+        {
+          "name": "maintenai-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "maintenai-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 package fr.maintenai.backend.web;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -19,6 +22,21 @@ public class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     ErrorResponse invalidJson() {
         return new ErrorResponse(new ErrorDetails("INVALID_JSON", "JSON invalide."));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ErrorResponse invalidFields(MethodArgumentNotValidException exception) {
+        var fields = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getField()).distinct().sorted().toList();
+        return new ErrorResponse(new ErrorDetails("INVALID_FIELDS", "Champs invalides : " + String.join(", ", fields)));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ErrorResponse> requestError(ResponseStatusException exception) {
+        var status = exception.getStatusCode();
+        return ResponseEntity.status(status).body(new ErrorResponse(
+                new ErrorDetails("HTTP_" + status.value(), exception.getReason())));
     }
 
     record ErrorResponse(ErrorDetails error) {}

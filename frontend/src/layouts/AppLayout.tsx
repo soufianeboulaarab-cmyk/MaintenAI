@@ -1,7 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { ApiStatus } from "../components/ApiStatus";
 
-export function AppLayout({ sections }: { sections: readonly { path: string; title: string }[] }) {
+export function AppLayout({ sections, email, onLogout, error }: {
+  sections: readonly { path: string; title: string }[];
+  email: string;
+  onLogout: () => void;
+  error: string;
+}) {
   return (
     <div className="shell">
       <aside>
@@ -11,8 +16,11 @@ export function AppLayout({ sections }: { sections: readonly { path: string; tit
         </nav>
       </aside>
       <div className="workspace">
-        <header><ApiStatus /></header>
-        <main><Outlet /></main>
+        <header>
+          <ApiStatus />
+          <div className="api-status"><span>{email}</span><button onClick={onLogout}>Se déconnecter</button></div>
+        </header>
+        <main>{error && <p role="alert">{error}</p>}<Outlet /></main>
       </div>
     </div>
   );

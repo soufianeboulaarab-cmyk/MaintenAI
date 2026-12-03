@@ -67,6 +67,17 @@ public class Machine {
         this.type = type;
     }
 
+    void update(IndustrialSite site, String serialNumber, String name, String type,
+                MachineStatus status, String description, Instant commissionedAt) {
+        this.site = site;
+        this.serialNumber = serialNumber;
+        this.name = name;
+        this.type = type;
+        this.status = status;
+        this.description = description;
+        this.commissionedAt = commissionedAt;
+    }
+
     public UUID getId() {
         return id;
     }

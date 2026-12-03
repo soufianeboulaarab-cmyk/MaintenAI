@@ -11,7 +11,7 @@ Fondations du projet de supervision et de maintenance prédictive. Le monorepo r
 | ML | Environnement Python, FastAPI, échantillon synthétique et script d’exploration |
 | DevOps | Dockerfiles, Compose, vérifications GitHub Actions et procédure de contribution |
 
-L’authentification, les opérations métier et les modèles entraînés arrivent aux jalons suivants. Le service ML répond sur `/health` et `/ready` renvoie 503 tant qu’aucun modèle n’est configuré. La CI construit les images et effectue un test intégré. Le déploiement distant sera défini plus tard.
+Le MVP Dev ajoute la connexion via Keycloak, les sites, les équipements et un premier tableau de bord. Le service ML répond sur `/health` et `/ready` renvoie 503 tant qu’aucun modèle n’est configuré. La CI construit les images et effectue un test intégré. Le déploiement distant sera défini plus tard.
 
 ## Démarrer avec Docker
 
@@ -33,6 +33,21 @@ docker compose down
 ~~~
 
 Le volume PostgreSQL est conservé à l’arrêt. Les identifiants de `.env.example` sont réservés à la machine locale. Le port web peut être changé dans `.env`.
+
+## Configurer Keycloak en développement
+
+Docker Compose démarre l’image officielle Keycloak sur [127.0.0.1:8180](http://127.0.0.1:8180) et importe le realm `maintenai` au premier lancement. Définis `KEYCLOAK_ADMIN_USERNAME` et `KEYCLOAK_ADMIN_PASSWORD` dans le fichier local `.env` avant le premier démarrage pour créer l’administrateur de la console. Si ces variables restent vides, la page locale Keycloak permet de créer le compte initial.
+
+Depuis MaintenAI, le bouton **Créer un compte** ouvre l’inscription Keycloak. Le compte est créé automatiquement. Pour autoriser l’accès aux données, sélectionne cet utilisateur dans **Users** dans le realm `maintenai` et attribue-lui un rôle dans **Role mapping**. L’utilisateur se reconnecte ensuite pour obtenir un jeton avec ce rôle. Pour un realm déjà importé, active **Realm settings → Login → User registration** dans Keycloak.
+
+| Rôles du realm | Accès à MaintenAI |
+|---|---|
+| `SUPER_ADMIN`, `INDUSTRIAL_ADMIN` | Consulter et modifier les équipements, consulter et créer les sites |
+| `MAINTENANCE_MANAGER`, `TECHNICIAN`, `ANALYST` | Consulter les sites, les équipements et le tableau de bord |
+
+Ouvre l’application via [127.0.0.1:8080/connexion](http://127.0.0.1:8080/connexion). Lance Vite sur `127.0.0.1:5173` pour utiliser les mêmes comptes en développement. Le client public `maintenai-web` utilise le flux Authorization Code avec PKCE S256. Spring Security valide la signature, l’émetteur et l’audience `maintenai-api` des JWT. Les jetons restent en mémoire dans le navigateur.
+
+Keycloak utilise son propre service PostgreSQL `keycloak-db` et le volume `keycloak_pgdata`. Cette base conserve les comptes, les rôles et la configuration du realm. Le port PostgreSQL est accessible sur le réseau Docker dédié. Définis `KEYCLOAK_DB_PASSWORD` dans le fichier local `.env` avant la première initialisation du volume. La configuration HTTP de ce Compose sert au développement local. Après le premier import, gère les changements du realm depuis la console Keycloak, notamment les URL de redirection si tu changes le port web.
 
 ## Reprendre une base créée avec Prisma
 
