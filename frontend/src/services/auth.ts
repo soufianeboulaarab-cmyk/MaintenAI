@@ -54,7 +54,7 @@ export async function submit(path: string, body: Record<string, unknown>, method
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (response.status === 403) throw new Error("Cette action est réservée aux administrateurs.");
+  if (response.status === 403) throw new Error("Ton rôle ne permet pas cette action.");
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.error?.message ?? "Vérifie les informations saisies et réessaie.");

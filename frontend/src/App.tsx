@@ -1,3 +1,4 @@
+import { AlertsPage, AnalysisPage, InterventionsPage } from "./pages/MonitoringPages";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -59,10 +60,17 @@ export function App() {
   }
 
   const canWrite = account?.roles.some((role) => role === "SUPER_ADMIN" || role === "INDUSTRIAL_ADMIN") ?? false;
+  const canManage = account?.roles.some((role) => role === "SUPER_ADMIN" || role === "MAINTENANCE_MANAGER") ?? false;
+  const canIntervene = canManage || (account?.roles.includes("TECHNICIAN") ?? false);
+  const canRun = canManage || (account?.roles.includes("ANALYST") ?? false);
+  const navigation = sections.filter(({ path }) => path !== "/interventions" || canIntervene);
   const pageByPath: Record<string, ReactNode> = {
     "/tableau-de-bord": <DashboardPage />,
     "/sites": <SitesPage canWrite={canWrite} />,
     "/equipements": <MachinesPage canWrite={canWrite} />,
+    "/alertes": <AlertsPage canManage={canManage} />,
+    "/interventions": canIntervene ? <InterventionsPage canManage={canManage} /> : <Navigate to="/" replace />,
+    "/analyse": <AnalysisPage canRun={canRun} />,
   };
 
   return (
@@ -71,7 +79,7 @@ export function App() {
         ? <Navigate to="/tableau-de-bord" replace />
         : <main><LoginPage /></main>} />
       <Route element={account
-        ? <AppLayout sections={sections} email={account.email} onLogout={logout} error={error} />
+        ? <AppLayout sections={navigation} email={account.email} onLogout={logout} error={error} />
         : <Navigate to="/connexion" replace />}>
         <Route index element={<Navigate to="/tableau-de-bord" replace />} />
         {sections.map(({ path, title, description }) => (

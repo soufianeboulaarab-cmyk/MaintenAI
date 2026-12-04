@@ -1,0 +1,54 @@
+package fr.maintenai.backend.service;
+
+import fr.maintenai.backend.dto.MonitoringDtos.*;
+import fr.maintenai.backend.entity.IndustrialSite;
+import fr.maintenai.backend.entity.Machine;
+import fr.maintenai.backend.repository.IndustrialSiteRepository;
+import fr.maintenai.backend.repository.MachineRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@EnabledIfEnvironmentVariable(named = "MAINTENAI_POSTGRES_TEST", matches = "true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@Transactional
+class MonitoringIntegrationTest {
+    @Autowired MonitoringService service;
+    @Autowired IndustrialSiteRepository sites;
+    @Autowired MachineRepository machines;
+
+    @Test
+    void takesACriticalReadingThroughToACompletedIntervention() {
+        var site = sites.save(new IndustrialSite("Atelier", "Casablanca", null));
+        var machine = machines.saveAndFlush(new Machine(site, "MONITOR-01", "Pompe", "Hydraulique"));
+        var input = new MeasurementInput(machine.getId(), OffsetDateTime.now().minusSeconds(5),
+                95.0, 3.0, 12.0, 1500);
+        var measurement = service.ingest(input);
+        assertThat(service.measurements(machine.getId(), 30)).extracting(Measurement::id).containsExactly(measurement.id());
+
+        var alert = service.alerts().stream().filter(a -> a.measurementId().equals(measurement.id())).findFirst().orElseThrow();
+        assertThat(alert.severity()).isEqualTo("CRITICAL");
+        var acknowledged = service.acknowledge(alert.id(), "manager");
+        assertThat(service.acknowledge(alert.id(), "another").acknowledgedBy()).isEqualTo(acknowledged.acknowledgedBy());
+
+        UUID technician = UUID.randomUUID();
+        var intervention = service.plan(new InterventionInput(alert.id(), technician, "Vérifier le refroidissement"));
+        assertThat(service.interventions(technician)).extracting(Intervention::id).containsExactly(intervention.id());
+        assertThatThrownBy(() -> service.intervention(intervention.id(), UUID.randomUUID()))
+                .isInstanceOf(MonitoringException.class);
+        service.changeStatus(intervention.id(), technician, InterventionStatus.IN_PROGRESS);
+        service.addReport(intervention.id(), technician, technician.toString(), "Contrôle effectué.");
+        assertThat(service.changeStatus(intervention.id(), technician, InterventionStatus.COMPLETED).status())
+                .isEqualTo(InterventionStatus.COMPLETED);
+        assertThat(service.reports(intervention.id(), technician)).extracting(Report::content)
+                .containsExactly("Contrôle effectué.");
+    }
+}

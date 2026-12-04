@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useResource } from "../services/useResource";
+import { MeasurementPanel } from "./MonitoringPages";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { apiFetch, submit } from "../services/auth";
+import { submit } from "../services/auth";
 
 type Site = { id: string; name: string; location: string; description: string | null };
 type Machine = {
@@ -10,26 +12,6 @@ type Machine = {
 };
 
 const statuses = { ACTIVE: "Active", UNAVAILABLE: "Indisponible", MAINTENANCE: "En maintenance", DISABLED: "Désactivée" };
-
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await apiFetch(path, { signal });
-  if (response.status === 404) throw new Error("Équipement introuvable.");
-  if (!response.ok) throw new Error("Les données sont momentanément indisponibles.");
-  return response.json();
-}
-
-function useResource<T>(path: string) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    read<T>(path, controller.signal).then(setData).catch((failure) => {
-      if (!controller.signal.aborted) setError(failure.message);
-    });
-    return () => controller.abort();
-  }, [path]);
-  return { data, setData, error };
-}
 
 export function SitesPage({ canWrite }: { canWrite: boolean }) {
   const sites = useResource<Site[]>("/api/sites");
@@ -110,6 +92,7 @@ function MachineDetail({ id, canWrite }: { id: string; canWrite: boolean }) {
         {item.description && <><dt>Description</dt><dd>{item.description}</dd></>}
       </dl>
       {canWrite && <MachineForm machine={item} onSave={machine.setData} />}
+      <MeasurementPanel id={id} canWrite={canWrite} />
     </>}
   </section>;
 }

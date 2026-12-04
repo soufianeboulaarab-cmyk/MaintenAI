@@ -64,6 +64,38 @@ Ouvre l’application via [127.0.0.1:8080/connexion](http://127.0.0.1:8080/conne
 
 Keycloak utilise son propre service PostgreSQL `keycloak-db` et le volume `keycloak_pgdata`. Cette base conserve les comptes, les rôles et la configuration du realm. Le port PostgreSQL est accessible sur le réseau Docker dédié. Définis `KEYCLOAK_DB_PASSWORD` dans le fichier local `.env` avant la première initialisation du volume. La configuration HTTP de ce Compose sert au développement local. Après le premier import, gère les changements du realm depuis la console Keycloak, notamment les URL de redirection si tu changes le port web.
 
+## Guide de démonstration Dev
+
+### Préparer les comptes et démarrer
+
+1. Depuis la racine du dépôt, lance `docker compose up -d --build` puis `docker compose ps`.
+2. Ouvre [Keycloak](http://127.0.0.1:8180/admin/) et sélectionne le realm `maintenai`.
+3. Crée ou inscris trois utilisateurs, puis attribue les rôles `INDUSTRIAL_ADMIN`, `MAINTENANCE_MANAGER` et `TECHNICIAN`. Copie l’UUID du compte technicien sous **Users → compte → Details**. Reconnecte les utilisateurs après toute attribution de rôle.
+4. Ouvre [MaintenAI](http://127.0.0.1:8080/connexion). Pour comparer les droits, déconnecte-toi entre deux comptes ou utilise des profils de navigateur séparés.
+
+### Rejouer le parcours
+
+| Étape | Action | Résultat attendu |
+|---|---|---|
+| 1 · Équipement | En tant qu’administrateur industriel, crée un site puis une machine. | La fiche affiche le site et le statut. |
+| 2 · Mesure normale | Sur la fiche de la machine, enregistre 68 °C, 3 mm/s, 12 A et 1500 tr/min. | Une ligne apparaît dans l’historique et la température apparaît dans le graphique. |
+| 3 · Mesure critique | Enregistre 95 °C, 3 mm/s, 12 A et 1500 tr/min. | **Alertes** affiche une alerte critique liée à la machine. |
+| 4 · Prise en charge | Avec le responsable maintenance, acquitte l’alerte puis clique sur **Planifier une intervention**. Entre l’UUID du technicien et une description. | L’alerte garde la date du premier acquittement. L’intervention démarre au statut **Planifiée**. |
+| 5 · Intervention | Avec le technicien affecté, ouvre **Interventions**, clique sur **Démarrer**, ajoute un rapport puis clique sur **Terminer**. | Le rapport est daté dans **Afficher les rapports** et le statut devient **Terminée**. Un autre technicien ne voit pas cette intervention. |
+| 6 · Prédiction | Avec le responsable maintenance, un analyste ou le Super Admin, ouvre **Analyse**, sélectionne la machine et lance **Défaillance**. | Avec le FastAPI actuel, l’application affiche qu’aucun modèle compatible n’est disponible. L’historique reste vide. |
+
+Les seuils sont des valeurs de démonstration. Une alerte de vigilance est créée à partir de 75 °C ou 6 mm/s. Elle est critique à partir de 90 °C ou 10 mm/s. Une mesure et son alerte sont enregistrées dans la même transaction. Le couple équipement et horodatage identifie une mesure et évite les doublons.
+
+Pour vérifier la protection côté API, exécute `curl -i http://127.0.0.1:8080/api/alerts` sans jeton. La réponse doit être `401`. Les écritures interdites à un rôle donnent `403`. Les demandes d’intervention d’un autre technicien donnent `404`, et les doublons ou transitions de statut interdites donnent `409`.
+
+### Comprendre le code et raccorder FastAPI
+
+- `MonitoringController` expose les routes HTTP. `ApiSecurity` contrôle les rôles et `MonitoringService` vérifie aussi l’affectation des techniciens à partir du sujet du JWT.
+- `MonitoringRepository` utilise Spring JDBC pour les opérations d’historique et les écritures atomiques. Les sites et machines restent gérés par Hibernate. Flyway V2 crée les tables de suivi.
+- L’interface React appelle ces routes via l’adaptateur Keycloak existant. L’ingestion est testable depuis la fiche machine et depuis `POST /api/measurements` avec un JWT de rôle autorisé.
+- `PredictionService` consulte `GET /ready` sur `ML_BASE_URL`, puis transmet la dernière mesure à `POST /predict/failure`, `/predict/anomaly` ou `/predict/rul`. Le contrat d’intégration provisoire envoie `machineId`, `measuredAt`, `temperatureC`, `vibrationMmS`, `currentA` et `rotationalSpeedRpm`. Une réponse JSON objet avec `modelVersion` permet d’enregistrer le résultat avec sa mesure, sa machine et son horodatage. Les modèles et leurs schémas d’entrée restent à confirmer avec l’équipe ML, notamment pour le RUL qui peut nécessiter une fenêtre de mesures.
+- Depuis `backend/`, `mvn verify` lance les tests. Pour inclure les tests d’intégration, configure une base PostgreSQL de test et active `MAINTENAI_POSTGRES_TEST=true`.
+
 ## Reprendre une base créée avec Prisma
 
 Sur une base neuve, Flyway exécute la migration V1. Si le volume PostgreSQL contient déjà le schéma initial de MaintenAI, conserve le volume et vérifie que la migration Prisma `20261128000000_init` est terminée et que les tables `industrial_site` et `machine` existent. Sauvegarde la base, puis ajoute `BASELINE_PRISMA_SCHEMA=true` dans le fichier `.env` à la racine pour le premier démarrage avec Compose. En exécution locale, définis la même variable dans l’environnement du backend.

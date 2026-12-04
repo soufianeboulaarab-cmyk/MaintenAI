@@ -33,6 +33,18 @@ class ApiSecurity {
                         .requestMatchers("/health", "/ready", "/api/health", "/api/ready", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, EQUIPMENT).hasAnyRole(ROLES.toArray(String[]::new))
                         .requestMatchers(EQUIPMENT).hasAnyRole("SUPER_ADMIN", "INDUSTRIAL_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/measurements").hasAnyRole("SUPER_ADMIN", "INDUSTRIAL_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/machines/*/measurements",
+                                "/api/machines/*/predictions", "/api/alerts", "/api/alerts/*")
+                            .hasAnyRole(ROLES.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.PATCH, "/api/alerts/*/acknowledge")
+                            .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/interventions")
+                            .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER")
+                        .requestMatchers("/api/interventions", "/api/interventions/**")
+                            .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "TECHNICIAN")
+                        .requestMatchers(HttpMethod.POST, "/api/predictions/run")
+                            .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "ANALYST")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(roles())))
                 .build();
