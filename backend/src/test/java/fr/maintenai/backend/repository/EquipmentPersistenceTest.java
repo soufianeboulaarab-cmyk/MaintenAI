@@ -1,4 +1,8 @@
-package fr.maintenai.backend.equipment;
+package fr.maintenai.backend.repository;
+
+import fr.maintenai.backend.entity.IndustrialSite;
+import fr.maintenai.backend.entity.Machine;
+import fr.maintenai.backend.entity.MachineStatus;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;

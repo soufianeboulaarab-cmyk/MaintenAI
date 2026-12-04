@@ -1,18 +1,18 @@
-package fr.maintenai.backend.health;
+package fr.maintenai.backend.controller;
 
-import org.springframework.dao.DataAccessException;
+import fr.maintenai.backend.service.HealthService;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class HealthController {
-    private final JdbcTemplate database;
+    private final HealthService healthService;
 
-    HealthController(JdbcTemplate database) {
-        this.database = database;
+    HealthController(HealthService healthService) {
+        this.healthService = healthService;
     }
 
     @GetMapping({"/health", "/api/health"})
@@ -22,13 +22,11 @@ class HealthController {
 
     @GetMapping({"/ready", "/api/ready"})
     ResponseEntity<HealthResponse> readiness() {
-        try {
-            database.queryForObject("SELECT 1", Integer.class);
+        if (healthService.databaseReady()) {
             return ResponseEntity.ok(new HealthResponse("ready", "backend"));
-        } catch (DataAccessException exception) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(new HealthResponse("unavailable", "backend"));
         }
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new HealthResponse("unavailable", "backend"));
     }
 
     record HealthResponse(String status, String service) {}

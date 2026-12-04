@@ -1,9 +1,10 @@
-package fr.maintenai.backend.web;
+package fr.maintenai.backend.controller;
+
+import fr.maintenai.backend.service.EquipmentException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,11 +33,14 @@ public class ApiExceptionHandler {
         return new ErrorResponse(new ErrorDetails("INVALID_FIELDS", "Champs invalides : " + String.join(", ", fields)));
     }
 
-    @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<ErrorResponse> requestError(ResponseStatusException exception) {
-        var status = exception.getStatusCode();
+    @ExceptionHandler(EquipmentException.class)
+    ResponseEntity<ErrorResponse> requestError(EquipmentException exception) {
+        var status = switch (exception.reason()) {
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+        };
         return ResponseEntity.status(status).body(new ErrorResponse(
-                new ErrorDetails("HTTP_" + status.value(), exception.getReason())));
+                new ErrorDetails("HTTP_" + status.value(), exception.getMessage())));
     }
 
     record ErrorResponse(ErrorDetails error) {}

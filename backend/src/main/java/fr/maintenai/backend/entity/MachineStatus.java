@@ -1,4 +1,4 @@
-package fr.maintenai.backend.equipment;
+package fr.maintenai.backend.entity;
 
 public enum MachineStatus {
     ACTIVE,

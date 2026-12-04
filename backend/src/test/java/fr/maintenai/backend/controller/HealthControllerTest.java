@@ -1,6 +1,7 @@
-package fr.maintenai.backend.health;
+package fr.maintenai.backend.controller;
 
-import fr.maintenai.backend.web.ApiExceptionHandler;
+import fr.maintenai.backend.service.HealthService;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class HealthControllerTest {
     private final JdbcTemplate database = mock(JdbcTemplate.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new HealthController(database))
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new HealthController(new HealthService(database)))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 

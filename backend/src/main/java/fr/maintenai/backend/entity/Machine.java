@@ -1,4 +1,4 @@
-package fr.maintenai.backend.equipment;
+package fr.maintenai.backend.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -67,7 +67,7 @@ public class Machine {
         this.type = type;
     }
 
-    void update(IndustrialSite site, String serialNumber, String name, String type,
+    public void update(IndustrialSite site, String serialNumber, String name, String type,
                 MachineStatus status, String description, Instant commissionedAt) {
         this.site = site;
         this.serialNumber = serialNumber;

@@ -2,6 +2,21 @@
 
 Fondations du projet de supervision et de maintenance prédictive. Le monorepo réunit React/TypeScript, Java 21, Spring Boot et Hibernate, PostgreSQL et FastAPI.
 
+## Organisation du backend
+
+Les packages Java sont sous `backend/src/main/java/fr/maintenai/backend/`.
+
+| Package | Responsabilité |
+|---|---|
+| `controller` | Routes REST, validation des entrées et réponses HTTP |
+| `service` | Opérations métier, transactions et erreurs métier |
+| `repository` | Accès aux données via Spring Data JPA |
+| `entity` | Entités Hibernate et statuts métier |
+| `dto` | Données reçues et renvoyées par l’API |
+| `security` | Validation des JWT Keycloak et autorisation par rôle |
+
+Par exemple, `POST /api/machines` passe par `ApiSecurity`, puis `EquipmentController` valide les données et appelle `EquipmentService`. Le service ouvre la transaction, charge le site et enregistre la machine via les dépôts JPA.
+
 ## Phase 2
 
 | Volet | Résultat |
