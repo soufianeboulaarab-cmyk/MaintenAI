@@ -17,6 +17,35 @@ public class MonitoringRepository {
         this.sql = sql;
     }
 
+    public DashboardCounts dashboardCounts() {
+        return sql.sql("""
+                SELECT count(*) AS machines,
+                    count(*) FILTER (WHERE status = 'ACTIVE') AS active_machines,
+                    count(*) FILTER (WHERE status = 'UNAVAILABLE') AS unavailable_machines,
+                    count(*) FILTER (WHERE status = 'MAINTENANCE') AS maintenance_machines,
+                    count(*) FILTER (WHERE status = 'DISABLED') AS disabled_machines,
+                    (SELECT count(*) FROM measurement WHERE measured_at >= now() - interval '24 hours')
+                        AS recent_measurements,
+                    (SELECT count(*) FROM alert WHERE acknowledged_at IS NULL) AS open_alerts,
+                    (SELECT count(*) FROM alert WHERE acknowledged_at IS NULL AND severity = 'CRITICAL')
+                        AS open_critical_alerts
+                FROM machine
+                """).query(DashboardCounts.class).single();
+    }
+
+    public List<Alert> recentAlerts(int limit) {
+        return sql.sql("SELECT * FROM alert ORDER BY created_at DESC, id DESC LIMIT :limit")
+                .param("limit", limit).query(Alert.class).list();
+    }
+
+    public List<ModelUsage> modelUsage() {
+        return sql.sql("""
+                SELECT kind, model_version, count(*) AS prediction_count, max(created_at) AS last_prediction_at
+                FROM prediction GROUP BY kind, model_version
+                ORDER BY last_prediction_at DESC, kind, model_version
+                """).query(ModelUsage.class).list();
+    }
+
     public Optional<Measurement> insertMeasurement(MeasurementInput input) {
         return sql.sql("""
                 INSERT INTO measurement VALUES (:id, :machine, :time, :temperature, :vibration, :current, :speed)
@@ -41,7 +70,7 @@ public class MonitoringRepository {
     }
 
     public List<Alert> alerts() {
-        return sql.sql("SELECT * FROM alert ORDER BY created_at DESC, id DESC LIMIT 100").query(Alert.class).list();
+        return recentAlerts(100);
     }
 
     public Optional<Alert> alert(UUID id) {

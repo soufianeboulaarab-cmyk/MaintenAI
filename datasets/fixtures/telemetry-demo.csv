@@ -1,0 +1,4 @@
+measuredAt,temperatureC,vibrationMmS,currentA,rotationalSpeedRpm
+2026-11-28T10:00:00Z,68.5,2.8,12.1,1480
+2026-11-28T10:00:05Z,76.0,2.9,12.0,1481
+2026-11-28T10:00:10Z,95.0,3.1,12.3,1479

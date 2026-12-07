@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { SectionPage } from "./pages/SectionPage";
-import { DashboardPage, MachinePage, MachinesPage, SitesPage } from "./pages/EquipmentPages";
+import { DashboardPage } from "./pages/DashboardPage";
+import { MachinePage, MachinesPage, SitesPage } from "./pages/EquipmentPages";
 import { LoginPage } from "./pages/LoginPage";
 import { currentAccount, initializeAuth, signOut } from "./services/auth";
 

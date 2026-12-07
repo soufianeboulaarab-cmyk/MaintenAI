@@ -37,20 +37,44 @@ class MonitoringIntegrationTest {
         var observation = new Ai4iInput("M", new BigDecimal("24.95"), new BigDecimal("35.45"),
                 BigDecimal.valueOf(1551), new BigDecimal("42.8"), BigDecimal.ZERO);
 
+        long priorUsage = predictions.modelUsage().stream()
+                .filter(usage -> usage.modelVersion().equals("ai4i-random-forest-v1")
+                        && usage.kind() == PredictionKind.FAILURE)
+                .mapToLong(ModelUsage::predictionCount).sum();
         var prediction = predictions.run(new PredictionInput(machine.getId(), PredictionKind.FAILURE, observation));
 
         assertThat(prediction.measurementId()).isNull();
         assertThat(prediction.modelVersion()).isEqualTo("ai4i-random-forest-v1");
         assertThat(prediction.result()).contains("failureScore", "failureClass", "decisionThreshold");
         assertThat(predictions.history(machine.getId())).containsExactly(prediction);
+        assertThat(predictions.modelUsage()).anySatisfy(usage -> {
+            assertThat(usage.kind()).isEqualTo(PredictionKind.FAILURE);
+            assertThat(usage.modelVersion()).isEqualTo("ai4i-random-forest-v1");
+            assertThat(usage.predictionCount()).isEqualTo(priorUsage + 1);
+            assertThat(usage.lastPredictionAt()).isNotNull();
+        });
         assertThat(sql.sql("SELECT ai4i_input ->> 'airTemperatureC' FROM prediction WHERE id = :id")
                 .param("id", prediction.id()).query(String.class).single()).isEqualTo("24.95");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "MAINTENAI_AI4I_EVALUATION", matches = ".+")
+    @EnabledIfEnvironmentVariable(named = "MAINTENAI_AI4I_TEST", matches = "true")
+    void reportsReadinessAndReadsTheEvaluationProducedByMl() {
+        var status = predictions.baselineStatus();
+        assertThat(status.ready()).isTrue();
+        assertThat(status.evaluation()).isNotNull();
+        assertThat(status.evaluation().modelVersion()).isEqualTo("ai4i-random-forest-v1");
+        assertThat(status.evaluation().testRows()).isEqualTo(2000);
+        assertThat(status.evaluation().failures()).isEqualTo(39);
+        assertThat(status.evaluation().f1()).isBetween(0.0, 1.0);
     }
 
     @Test
     void takesACriticalReadingThroughToACompletedIntervention() {
         var site = sites.save(new IndustrialSite("Atelier", "Casablanca", null));
         var machine = machines.saveAndFlush(new Machine(site, "MONITOR-01", "Pompe", "Hydraulique"));
+        var before = service.dashboard().counts();
         var input = new MeasurementInput(machine.getId(), OffsetDateTime.now().minusSeconds(5),
                 95.0, 3.0, 12.0, 1500);
         var measurement = service.ingest(input);
@@ -58,7 +82,13 @@ class MonitoringIntegrationTest {
 
         var alert = service.alerts().stream().filter(a -> a.measurementId().equals(measurement.id())).findFirst().orElseThrow();
         assertThat(alert.severity()).isEqualTo("CRITICAL");
+        var after = service.dashboard();
+        assertThat(after.counts().recentMeasurements()).isEqualTo(before.recentMeasurements() + 1);
+        assertThat(after.counts().openAlerts()).isEqualTo(before.openAlerts() + 1);
+        assertThat(after.counts().openCriticalAlerts()).isEqualTo(before.openCriticalAlerts() + 1);
+        assertThat(after.recentAlerts()).extracting(Alert::id).contains(alert.id());
         var acknowledged = service.acknowledge(alert.id(), "manager");
+        assertThat(service.dashboard().counts().openCriticalAlerts()).isEqualTo(before.openCriticalAlerts());
         assertThat(service.acknowledge(alert.id(), "another").acknowledgedBy()).isEqualTo(acknowledged.acknowledgedBy());
 
         UUID technician = UUID.randomUUID();

@@ -93,8 +93,37 @@ Pour vérifier la protection côté API, exécute `curl -i http://127.0.0.1:8080
 - `MonitoringController` expose les routes HTTP. `ApiSecurity` contrôle les rôles et `MonitoringService` vérifie aussi l’affectation des techniciens à partir du sujet du JWT.
 - `MonitoringRepository` utilise Spring JDBC pour les opérations d’historique et les écritures atomiques. Les sites et machines restent gérés par Hibernate. Flyway V2 crée les tables de suivi.
 - L’interface React appelle ces routes via l’adaptateur Keycloak existant. L’ingestion est testable depuis la fiche machine et depuis `POST /api/measurements` avec un JWT de rôle autorisé.
-- Pour la classification, React envoie `machineId`, `kind: "FAILURE"` et un objet `ai4i` avec les six entrées. Spring Boot transmet cet objet à FastAPI et enregistre les entrées et le résultat sous la machine sélectionnée. La migration Flyway V3 permet de distinguer le rejeu d’une prédiction issue d’une mesure enregistrée. Les routes d’inférence Anomalie et RUL restent à implémenter côté ML.
+- Pour la classification, React envoie `machineId`, `kind: "FAILURE"` et un objet `ai4i` avec les six entrées. Spring Boot transmet cet objet à FastAPI et enregistre les entrées et le résultat sous la machine sélectionnée. La migration Flyway V3 permet de distinguer le rejeu d’une prédiction issue d’une mesure enregistrée. L’écran Analyse indique que les modèles Anomalie et RUL sont indisponibles. Le lancement proposé dans le formulaire concerne le rejeu AI4I.
 - Depuis `backend/`, `mvn verify` lance les tests. Pour inclure les tests d’intégration, configure une base PostgreSQL de test et active `MAINTENAI_POSTGRES_TEST=true`.
+
+### Vérifier les écrans de suivi
+
+- Ouvre **Tableau de bord** après avoir enregistré une mesure récente. Vérifie le compteur des dernières 24 heures et, si la mesure a créé une alerte, la liste des dernières alertes. Après acquittement, reviens au tableau de bord pour vérifier que le compteur des alertes à acquitter a baissé.
+- En tant qu’analyste, responsable maintenance ou Super Admin, ouvre **Analyse**. Après un rejeu réussi, **Versions utilisées** affiche le nombre de prédictions enregistrées et la dernière utilisation par type et version. Ces compteurs proviennent de PostgreSQL et décrivent l’usage du modèle.
+- Les routes de lecture associées sont `GET /api/dashboard` et `GET /api/predictions/models`. Les droits sont vérifiés côté Spring Security.
+
+### Rejouer les mesures d’un simulateur
+
+Le script `scripts/replay_telemetry.py` lit le format CSV de `datasets/fixtures/telemetry.csv`. Il transmet chaque mesure à l’API et conserve son horodatage d’origine. Tu peux aussi lui fournir un CSV exporté par un simulateur qui produit les mêmes colonnes. Les mesures et le rejeu AI4I utilisent des profils de données distincts.
+
+1. Dans Keycloak, crée un client OpenID Connect `maintenai-simulator` dans le realm `maintenai`. Active **Client authentication** et **Service accounts roles**. Désactive **Standard flow** et **Direct access grants**.
+2. Attribue le rôle de realm `TELEMETRY_INGEST` au compte de service. Crée ce rôle si ton realm existant ne le contient pas. Ce compte peut uniquement envoyer des mesures sur les routes métier.
+3. Dans **Client scopes**, ouvre le scope dédié du client, puis ajoute un mapper **Audience**. Mets `maintenai-api` dans **Included Custom Audience** et active son ajout à l’access token.
+4. Crée une machine de test via MaintenAI et copie son UUID depuis l’URL de sa fiche.
+5. Depuis la racine, charge le secret du client en mémoire dans ton terminal Bash, puis lance le rejeu.
+
+~~~bash
+read -rsp "Secret du client Keycloak : " MAINTENAI_TELEMETRY_CLIENT_SECRET
+printf '\n'
+export MAINTENAI_TELEMETRY_CLIENT_SECRET
+python3 scripts/replay_telemetry.py datasets/fixtures/telemetry.csv \
+  --machine-id UUID_DE_LA_MACHINE --skip-invalid --interval 1
+unset MAINTENAI_TELEMETRY_CLIENT_SECRET
+~~~
+
+Avec ce CSV, le premier envoi crée trois mesures et signale une ligne incomplète. Une deuxième exécution sur la même machine compte trois doublons. Recharge la fiche **Équipements → machine → Mesures** pour voir les lectures. L’option `--dry-run` valide le fichier sans envoyer de requête ni demander de secret. Sans `--skip-invalid`, le script valide l’ensemble du CSV avant d’envoyer la première mesure.
+
+Pour la démonstration des seuils, remplace le chemin du CSV dans la commande par `datasets/fixtures/telemetry-demo.csv` et utilise une nouvelle machine de test. Ce scénario envoie successivement 68,5 °C, 76 °C et 95 °C. Trois mesures doivent apparaître dans la fiche et deux alertes doivent être créées, une de vigilance et une critique. Les horodatages historiques restent visibles dans la fiche machine. Le compteur des dernières 24 heures suit la date de mesure.
 
 ### Démarrer Compose avec le modèle AI4I
 
@@ -104,7 +133,9 @@ Les deux artefacts locaux doivent être présents dans `datasets/processed/ai4i_
 docker compose -f compose.yaml -f compose.ai4i.yaml up -d --build
 ~~~
 
-Le test d’intégration Java du rejeu utilise une vraie base de test et FastAPI. Avec ces services démarrés, configure aussi `MAINTENAI_AI4I_TEST=true` et `ML_BASE_URL` pour exécuter ce test avec Maven.
+Sous **Analyse**, l’encart du modèle affiche la disponibilité annoncée par FastAPI. Il affiche aussi la précision, le rappel, le score F1 et le seuil du rapport AI4I monté en lecture seule. Ces valeurs décrivent le lot de test AI4I. La liste **Versions utilisées** décrit les prédictions enregistrées dans MaintenAI.
+
+Le test d’intégration Java du rejeu utilise une vraie base de test et FastAPI. Avec ces services démarrés, configure aussi `MAINTENAI_AI4I_TEST=true` et `ML_BASE_URL` pour exécuter ce test avec Maven. Définis aussi `MAINTENAI_AI4I_EVALUATION` vers `test_evaluation.json` pour vérifier l’affichage du rapport.
 
 ## Reprendre une base créée avec Prisma
 
