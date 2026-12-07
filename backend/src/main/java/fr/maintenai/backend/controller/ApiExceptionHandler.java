@@ -1,6 +1,7 @@
 package fr.maintenai.backend.controller;
 
 import fr.maintenai.backend.service.EquipmentException;
+import fr.maintenai.backend.service.MonitoringException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +42,18 @@ public class ApiExceptionHandler {
         };
         return ResponseEntity.status(status).body(new ErrorResponse(
                 new ErrorDetails("HTTP_" + status.value(), exception.getMessage())));
+    }
+
+    @ExceptionHandler(MonitoringException.class)
+    ResponseEntity<ErrorResponse> monitoringError(MonitoringException exception) {
+        var status = switch (exception.reason()) {
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
+        };
+        return ResponseEntity.status(status).body(new ErrorResponse(
+                new ErrorDetails(exception.reason().name(), exception.getMessage())));
     }
 
     record ErrorResponse(ErrorDetails error) {}

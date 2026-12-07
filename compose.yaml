@@ -23,6 +23,7 @@ services:
       DATABASE_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-maintenai}
       DATABASE_USER: ${POSTGRES_USER:-maintenai}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Copiez .env.example vers .env}
+      ML_BASE_URL: ${ML_BASE_URL:-http://ml-service:8000}
       KEYCLOAK_ISSUER_URI: http://127.0.0.1:8180/realms/maintenai
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/maintenai/protocol/openid-connect/certs
       BASELINE_PRISMA_SCHEMA: ${BASELINE_PRISMA_SCHEMA:-false}
@@ -35,7 +36,7 @@ services:
       timeout: 4s
       retries: 12
       start_period: 20s
-    networks: [web, data]
+    networks: [web, data, inference]
 
   frontend:
     build: ./frontend
