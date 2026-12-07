@@ -9,7 +9,8 @@
       { "name": "INDUSTRIAL_ADMIN" },
       { "name": "MAINTENANCE_MANAGER" },
       { "name": "TECHNICIAN" },
-      { "name": "ANALYST" }
+      { "name": "ANALYST" },
+      { "name": "TELEMETRY_INGEST" }
     ]
   },
   "clients": [

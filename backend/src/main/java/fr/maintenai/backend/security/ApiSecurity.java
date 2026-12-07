@@ -21,6 +21,7 @@ import java.util.Set;
 class ApiSecurity {
     private static final Set<String> ROLES = Set.of(
             "SUPER_ADMIN", "INDUSTRIAL_ADMIN", "MAINTENANCE_MANAGER", "TECHNICIAN", "ANALYST");
+    private static final String TELEMETRY_ROLE = "TELEMETRY_INGEST";
     private static final String[] EQUIPMENT = {"/api/sites", "/api/machines", "/api/machines/*"};
 
     @Bean
@@ -33,9 +34,10 @@ class ApiSecurity {
                         .requestMatchers("/health", "/ready", "/api/health", "/api/ready", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, EQUIPMENT).hasAnyRole(ROLES.toArray(String[]::new))
                         .requestMatchers(EQUIPMENT).hasAnyRole("SUPER_ADMIN", "INDUSTRIAL_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/measurements").hasAnyRole("SUPER_ADMIN", "INDUSTRIAL_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/measurements")
+                            .hasAnyRole("SUPER_ADMIN", "INDUSTRIAL_ADMIN", TELEMETRY_ROLE)
                         .requestMatchers(HttpMethod.GET, "/api/machines/*/measurements",
-                                "/api/machines/*/predictions", "/api/alerts", "/api/alerts/*")
+                                "/api/machines/*/predictions", "/api/alerts", "/api/alerts/*", "/api/dashboard")
                             .hasAnyRole(ROLES.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PATCH, "/api/alerts/*/acknowledge")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER")
@@ -43,6 +45,8 @@ class ApiSecurity {
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER")
                         .requestMatchers("/api/interventions", "/api/interventions/**")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "TECHNICIAN")
+                        .requestMatchers(HttpMethod.GET, "/api/predictions/models", "/api/predictions/baseline")
+                            .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "ANALYST")
                         .requestMatchers(HttpMethod.POST, "/api/predictions/run")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "ANALYST")
                         .anyRequest().denyAll())
@@ -58,7 +62,7 @@ class ApiSecurity {
                 return List.of();
             }
             return roles.stream()
-                    .filter(role -> role instanceof String name && ROLES.contains(name))
+                    .filter(role -> role instanceof String name && (ROLES.contains(name) || TELEMETRY_ROLE.equals(name)))
                     .<org.springframework.security.core.GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                     .toList();
         });

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 public final class MonitoringDtos {
@@ -20,6 +21,20 @@ public final class MonitoringDtos {
 
     public record Alert(UUID id, UUID measurementId, UUID machineId, String severity, String message,
             OffsetDateTime createdAt, OffsetDateTime acknowledgedAt, String acknowledgedBy) {}
+
+    public record DashboardCounts(long machines, long activeMachines, long unavailableMachines,
+            long maintenanceMachines, long disabledMachines, long recentMeasurements, long openAlerts,
+            long openCriticalAlerts) {}
+
+    public record Dashboard(DashboardCounts counts, List<Alert> recentAlerts) {}
+
+    public record ModelUsage(PredictionKind kind, String modelVersion, long predictionCount,
+            OffsetDateTime lastPredictionAt) {}
+
+    public record BaselineStatus(boolean ready, BaselineEvaluation evaluation) {}
+
+    public record BaselineEvaluation(String modelVersion, double threshold, int testRows,
+            int failures, double precision, double recall, double f1) {}
 
     public record InterventionInput(@NotNull UUID alertId, @NotNull UUID assigneeId,
             @NotBlank @Size(max = 2000) String description) {}

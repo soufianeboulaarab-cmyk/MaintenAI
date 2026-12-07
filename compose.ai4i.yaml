@@ -1,4 +1,14 @@
 services:
+  backend:
+    environment:
+      MAINTENAI_AI4I_EVALUATION: /models/ai4i-evaluation.json
+    volumes:
+      - type: bind
+        source: ./datasets/processed/ai4i_comparison/test_evaluation.json
+        target: /models/ai4i-evaluation.json
+        read_only: true
+        bind:
+          create_host_path: false
   ml-service:
     environment:
       MAINTENAI_AI4I_MODEL_DIR: /models/ai4i

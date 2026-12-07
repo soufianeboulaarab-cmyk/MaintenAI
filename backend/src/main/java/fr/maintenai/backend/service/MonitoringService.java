@@ -39,6 +39,11 @@ public class MonitoringService {
         return monitoring.measurements(machine, limit);
     }
 
+    @Transactional(readOnly = true)
+    public Dashboard dashboard() {
+        return new Dashboard(monitoring.dashboardCounts(), monitoring.recentAlerts(5));
+    }
+
     public List<Alert> alerts() {
         return monitoring.alerts();
     }

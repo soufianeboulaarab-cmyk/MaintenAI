@@ -9,10 +9,14 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -27,8 +31,10 @@ public class PredictionService {
     private final MonitoringService monitoring;
     private final MonitoringRepository repository;
     private final ObjectMapper json;
+    private final String evaluationPath;
 
     public PredictionService(@Value("${maintenai.ml.base-url}") String baseUrl,
+            @Value("${maintenai.ml.ai4i-evaluation:}") String evaluationPath,
             MonitoringService monitoring, MonitoringRepository repository, ObjectMapper json) {
         var factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
@@ -37,6 +43,7 @@ public class PredictionService {
         this.monitoring = monitoring;
         this.repository = repository;
         this.json = json;
+        this.evaluationPath = evaluationPath;
     }
 
     public Prediction run(PredictionInput input) {
@@ -100,6 +107,50 @@ public class PredictionService {
 
     private static boolean isUnitScore(JsonNode value) {
         return value.isNumber() && value.asDouble() >= 0 && value.asDouble() <= 1;
+    }
+
+    public BaselineStatus baselineStatus() {
+        boolean ready;
+        try {
+            ml.get().uri("/ready").retrieve().toBodilessEntity();
+            ready = true;
+        } catch (RestClientException exception) {
+            ready = false;
+        }
+        return new BaselineStatus(ready, readEvaluation());
+    }
+
+    private BaselineEvaluation readEvaluation() {
+        if (evaluationPath.isBlank()) {
+            return null;
+        }
+        try (var stream = Files.newInputStream(Path.of(evaluationPath))) {
+            JsonNode report = json.readTree(stream);
+            if (report == null || !report.isObject()) {
+                return null;
+            }
+            var test = report.path("test");
+            var metrics = test.path("metrics");
+            var version = report.path("model_version");
+            var threshold = report.path("threshold");
+            var precision = metrics.path("precision");
+            var recall = metrics.path("recall");
+            var f1 = metrics.path("f1");
+            int rows = test.path("rows").asInt(-1);
+            int failures = test.path("failures").asInt(-1);
+            if (!version.isString() || version.asText().isBlank() || rows <= 0 || failures < 0 || failures > rows
+                    || !isUnitScore(threshold) || !isUnitScore(precision) || !isUnitScore(recall) || !isUnitScore(f1)) {
+                return null;
+            }
+            return new BaselineEvaluation(version.asText(), threshold.asDouble(), rows, failures,
+                    precision.asDouble(), recall.asDouble(), f1.asDouble());
+        } catch (IOException | JacksonException exception) {
+            return null;
+        }
+    }
+
+    public List<ModelUsage> modelUsage() {
+        return repository.modelUsage();
     }
 
     public List<Prediction> history(UUID machine) {

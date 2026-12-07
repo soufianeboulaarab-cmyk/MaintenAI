@@ -34,6 +34,21 @@ class MonitoringController {
         return monitoring.measurements(id, limit);
     }
 
+    @GetMapping("/api/dashboard")
+    Dashboard dashboard() {
+        return monitoring.dashboard();
+    }
+
+    @GetMapping("/api/predictions/baseline")
+    BaselineStatus baselineStatus() {
+        return predictions.baselineStatus();
+    }
+
+    @GetMapping("/api/predictions/models")
+    List<ModelUsage> modelUsage() {
+        return predictions.modelUsage();
+    }
+
     @GetMapping("/api/alerts")
     List<Alert> alerts() {
         return monitoring.alerts();

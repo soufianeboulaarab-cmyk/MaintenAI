@@ -141,20 +141,3 @@ function MachineForm({ machine, onSave }: { machine?: Machine; onSave: (machine:
     <button disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
   </form>;
 }
-
-export function DashboardPage() {
-  const machines = useResource<Machine[]>("/api/machines");
-  const data = machines.data;
-  return <section>
-    <h1>Tableau de bord</h1>
-    {machines.error && <p role="alert">{machines.error}</p>}
-    {!machines.data && !machines.error && <p role="status">Chargement du tableau de bord…</p>}
-    {data && <div className="panel">
-      <p><strong>{data.length}</strong> équipements enregistrés</p>
-      <ul>{Object.entries(statuses).map(([status, label]) => (
-        <li key={status}>{label} · {data.filter((machine) => machine.status === status).length}</li>
-      ))}</ul>
-      <Link to="/equipements">Consulter les équipements</Link>
-    </div>}
-  </section>;
-}

@@ -171,46 +171,97 @@ function InterventionCard({ item, onChange }: { item: Intervention; onChange: (u
 export function AnalysisPage({ canRun }: { canRun: boolean }) {
   const machines = useResource<{ id: string; name: string }[]>("/api/machines");
   const [machine, setMachine] = useState("");
+  const [usageRevision, setUsageRevision] = useState(0);
   return <section>
     <h1>Analyse</h1>
+    {canRun && <><BaselinePanel /><ModelUsagePanel key={usageRevision} /></>}
     {machines.error && <p role="alert">{machines.error}</p>}
     <div className="panel account-form"><label>Équipement<select value={machine} onChange={(event) => setMachine(event.target.value)}>
       <option value="">Choisir un équipement</option>
       {machines.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label></div>
-    {machine && <PredictionPanel key={machine} machine={machine} canRun={canRun} />}
+    {machine && <PredictionPanel key={machine} machine={machine} canRun={canRun}
+      onPrediction={() => setUsageRevision((revision) => revision + 1)} />}
   </section>;
 }
 
-function PredictionPanel({ machine, canRun }: { machine: string; canRun: boolean }) {
+type BaselineStatus = {
+  ready: boolean;
+  evaluation: { modelVersion: string; threshold: number; testRows: number; failures: number;
+    precision: number; recall: number; f1: number } | null;
+};
+
+const percentage = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 1 });
+
+function BaselinePanel() {
+  const { data, error } = useResource<BaselineStatus>("/api/predictions/baseline");
+  const evaluation = data?.evaluation;
+  return <section className="panel" aria-labelledby="baseline-title">
+    <h2 id="baseline-title">Modèle de défaillance AI4I</h2>
+    {error && <p role="alert">{error}</p>}
+    {!data && !error && <p role="status">Vérification du service ML…</p>}
+    {data && <p>{data.ready ? "Service de classification disponible." : "Service de classification indisponible."}</p>}
+    {data && !evaluation && <p>Rapport d’évaluation indisponible.</p>}
+    {evaluation && <>
+      <h3>Évaluation sur le lot de test</h3>
+      <p>{evaluation.modelVersion} · {evaluation.testRows} observations, dont {evaluation.failures} pannes</p>
+      <ul>
+        <li>Précision · {percentage.format(evaluation.precision)}</li>
+        <li>Rappel · {percentage.format(evaluation.recall)}</li>
+        <li>Score F1 · {percentage.format(evaluation.f1)}</li>
+        <li>Seuil de décision · {percentage.format(evaluation.threshold)}</li>
+      </ul>
+    </>}
+  </section>;
+}
+
+type ModelUsage = { kind: string; modelVersion: string; predictionCount: number; lastPredictionAt: string };
+
+function ModelUsagePanel() {
+  const { data, error } = useResource<ModelUsage[]>("/api/predictions/models");
+  return <section className="panel" aria-labelledby="model-usage-title">
+    <h2 id="model-usage-title">Versions utilisées</h2>
+    {error && <p role="alert">{error}</p>}
+    {!data && !error && <p role="status">Chargement des versions…</p>}
+    {data?.length === 0 && <p>Aucune prédiction enregistrée.</p>}
+    {data && data.length > 0 && <div className="table-scroll"><table>
+      <thead><tr><th scope="col">Type</th><th scope="col">Version</th><th scope="col">Prédictions</th><th scope="col">Dernière utilisation</th></tr></thead>
+      <tbody>{data.map((item) => <tr key={`${item.kind}:${item.modelVersion}`}>
+        <td>{item.kind === "FAILURE" ? "Défaillance" : item.kind === "ANOMALY" ? "Anomalie" : "RUL"}</td>
+        <td>{item.modelVersion}</td><td>{item.predictionCount}</td>
+        <td><time dateTime={item.lastPredictionAt}>{formatDate(item.lastPredictionAt)}</time></td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function PredictionPanel({ machine, canRun, onPrediction }: { machine: string; canRun: boolean; onPrediction: () => void }) {
   const history = useResource<Prediction[]>(`/api/machines/${machine}/predictions`);
   const action = useAction();
-  const [kind, setKind] = useState("FAILURE");
   return <>
     {(history.error || action.error) && <p role="alert">{history.error || action.error}</p>}
     {canRun && <form className="panel account-form" onSubmit={(event) => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
-      const ai4i = kind === "FAILURE" ? {
+      const ai4i = {
         productType: values.get("productType"),
         ...Object.fromEntries(ai4iFields.map(({ name }) => [name, Number(values.get(name))])),
-      } : undefined;
+      };
       void action.run(async () => {
-        const prediction: Prediction = await (await submit("/api/predictions/run", { machineId: machine, kind, ai4i })).json();
+        const prediction: Prediction = await (await submit("/api/predictions/run", { machineId: machine, kind: "FAILURE", ai4i })).json();
         history.setData((data) => [prediction, ...(data ?? [])].slice(0, 100));
+        onPrediction();
       });
     }}>
-      <label>Analyse<select value={kind} onChange={(event) => setKind(event.target.value)}><option value="FAILURE">Défaillance (rejeu AI4I)</option><option value="ANOMALY">Anomalie</option>
-        <option value="RUL">Durée de vie restante</option></select></label>
-      {kind === "FAILURE" && <>
-        <p>Les valeurs préremplies proviennent d’AI4I. Le résultat sera rattaché à cet équipement comme rejeu.</p>
-        <label>Type de produit<select name="productType" defaultValue="M">
-          <option value="L">L</option><option value="M">M</option><option value="H">H</option>
-        </select></label>
-        {ai4iFields.map(({ name, label, min, example }) => <label key={name}>{label}
-          <input type="number" name={name} min={min} step="any" defaultValue={example} required />
-        </label>)}
-      </>}
+      <h2>Défaillance (rejeu AI4I)</h2>
+      <p>Anomalie et durée de vie restante (RUL) sont indisponibles pour le moment.</p>
+      <p>Les valeurs préremplies proviennent d’AI4I. Le résultat sera rattaché à cet équipement comme rejeu.</p>
+      <label>Type de produit<select name="productType" defaultValue="M">
+        <option value="L">L</option><option value="M">M</option><option value="H">H</option>
+      </select></label>
+      {ai4iFields.map(({ name, label, min, example }) => <label key={name}>{label}
+        <input type="number" name={name} min={min} step="any" defaultValue={example} required />
+      </label>)}
       <button disabled={action.pending}>Lancer l’analyse</button>
     </form>}
     {history.data?.length === 0 && <p>Aucune prédiction enregistrée.</p>}
