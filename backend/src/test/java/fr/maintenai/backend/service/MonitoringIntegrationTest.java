@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -24,6 +26,26 @@ class MonitoringIntegrationTest {
     @Autowired MonitoringService service;
     @Autowired IndustrialSiteRepository sites;
     @Autowired MachineRepository machines;
+    @Autowired PredictionService predictions;
+    @Autowired JdbcClient sql;
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "MAINTENAI_AI4I_TEST", matches = "true")
+    void storesAReplayFromFastApiAndReturnsItInMachineHistory() {
+        var site = sites.save(new IndustrialSite("Atelier AI4I", "Casablanca", null));
+        var machine = machines.saveAndFlush(new Machine(site, "AI4I-01", "Pompe", "Hydraulique"));
+        var observation = new Ai4iInput("M", new BigDecimal("24.95"), new BigDecimal("35.45"),
+                BigDecimal.valueOf(1551), new BigDecimal("42.8"), BigDecimal.ZERO);
+
+        var prediction = predictions.run(new PredictionInput(machine.getId(), PredictionKind.FAILURE, observation));
+
+        assertThat(prediction.measurementId()).isNull();
+        assertThat(prediction.modelVersion()).isEqualTo("ai4i-random-forest-v1");
+        assertThat(prediction.result()).contains("failureScore", "failureClass", "decisionThreshold");
+        assertThat(predictions.history(machine.getId())).containsExactly(prediction);
+        assertThat(sql.sql("SELECT ai4i_input ->> 'airTemperatureC' FROM prediction WHERE id = :id")
+                .param("id", prediction.id()).query(String.class).single()).isEqualTo("24.95");
+    }
 
     @Test
     void takesACriticalReadingThroughToACompletedIntervention() {

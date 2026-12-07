@@ -4,6 +4,7 @@ import fr.maintenai.backend.dto.MonitoringDtos.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -95,14 +96,16 @@ public class MonitoringRepository {
                 """).param("id", id).query(Report.class).list();
     }
 
-    public Prediction insertPrediction(Measurement measurement, PredictionKind kind, String version, String result) {
+    public Prediction insertPrediction(UUID machineId, UUID measurementId, PredictionKind kind,
+            String version, String result, String ai4iInput) {
         return sql.sql("""
-                INSERT INTO prediction (id, measurement_id, machine_id, kind, model_version, result)
-                VALUES (:id, :measurement, :machine, :kind, :version, CAST(:result AS jsonb))
+                INSERT INTO prediction (id, measurement_id, machine_id, kind, model_version, result, ai4i_input)
+                VALUES (:id, :measurement, :machine, :kind, :version, CAST(:result AS jsonb), CAST(:ai4i AS jsonb))
                 RETURNING id, measurement_id, machine_id, kind, model_version, result::text AS result, created_at
-                """).param("id", UUID.randomUUID()).param("measurement", measurement.id())
-                .param("machine", measurement.machineId()).param("kind", kind.name())
-                .param("version", version).param("result", result).query(Prediction.class).single();
+                """).param("id", UUID.randomUUID()).param("measurement", measurementId, Types.OTHER)
+                .param("machine", machineId).param("kind", kind.name())
+                .param("version", version).param("result", result).param("ai4i", ai4iInput, Types.VARCHAR)
+                .query(Prediction.class).single();
     }
 
     public List<Prediction> predictions(UUID machineId) {

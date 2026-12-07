@@ -1,0 +1,11 @@
+services:
+  ml-service:
+    environment:
+      MAINTENAI_AI4I_MODEL_DIR: /models/ai4i
+    volumes:
+      - type: bind
+        source: ./datasets/processed/ai4i_comparison
+        target: /models/ai4i
+        read_only: true
+        bind:
+          create_host_path: false

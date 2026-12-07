@@ -11,7 +11,15 @@ type Measurement = {
 type Alert = { id: string; machineId: string; severity: string; message: string; createdAt: string; acknowledgedAt: string | null };
 type Intervention = { id: string; alertId: string; assigneeId: string; description: string; status: "PLANNED" | "IN_PROGRESS" | "COMPLETED" };
 type Report = { id: string; content: string; createdAt: string };
-type Prediction = { id: string; kind: string; modelVersion: string; result: string; createdAt: string };
+type Prediction = { id: string; measurementId: string | null; kind: string; modelVersion: string; result: string; createdAt: string };
+
+const ai4iFields = [
+  { name: "airTemperatureC", label: "Température de l’air (°C)", min: -273.14, example: 24.95 },
+  { name: "processTemperatureC", label: "Température du procédé (°C)", min: -273.14, example: 35.45 },
+  { name: "rotationalSpeedRpm", label: "Vitesse de rotation (tr/min)", min: 0, example: 1551 },
+  { name: "torqueNm", label: "Couple (N·m)", min: 0, example: 42.8 },
+  { name: "toolWearMin", label: "Usure de l’outil (min)", min: 0, example: 0 },
+] as const;
 
 const formatDate = (value: string) => new Date(value).toLocaleString("fr");
 const statuses = { PLANNED: "Planifiée", IN_PROGRESS: "En cours", COMPLETED: "Terminée" };
@@ -177,23 +185,48 @@ export function AnalysisPage({ canRun }: { canRun: boolean }) {
 function PredictionPanel({ machine, canRun }: { machine: string; canRun: boolean }) {
   const history = useResource<Prediction[]>(`/api/machines/${machine}/predictions`);
   const action = useAction();
+  const [kind, setKind] = useState("FAILURE");
   return <>
     {(history.error || action.error) && <p role="alert">{history.error || action.error}</p>}
     {canRun && <form className="panel account-form" onSubmit={(event) => {
       event.preventDefault();
-      const kind = new FormData(event.currentTarget).get("kind");
+      const values = new FormData(event.currentTarget);
+      const ai4i = kind === "FAILURE" ? {
+        productType: values.get("productType"),
+        ...Object.fromEntries(ai4iFields.map(({ name }) => [name, Number(values.get(name))])),
+      } : undefined;
       void action.run(async () => {
-        const prediction: Prediction = await (await submit("/api/predictions/run", { machineId: machine, kind })).json();
+        const prediction: Prediction = await (await submit("/api/predictions/run", { machineId: machine, kind, ai4i })).json();
         history.setData((data) => [prediction, ...(data ?? [])].slice(0, 100));
       });
     }}>
-      <label>Analyse<select name="kind"><option value="FAILURE">Défaillance</option><option value="ANOMALY">Anomalie</option>
+      <label>Analyse<select value={kind} onChange={(event) => setKind(event.target.value)}><option value="FAILURE">Défaillance (rejeu AI4I)</option><option value="ANOMALY">Anomalie</option>
         <option value="RUL">Durée de vie restante</option></select></label>
+      {kind === "FAILURE" && <>
+        <p>Les valeurs préremplies proviennent d’AI4I. Le résultat sera rattaché à cet équipement comme rejeu.</p>
+        <label>Type de produit<select name="productType" defaultValue="M">
+          <option value="L">L</option><option value="M">M</option><option value="H">H</option>
+        </select></label>
+        {ai4iFields.map(({ name, label, min, example }) => <label key={name}>{label}
+          <input type="number" name={name} min={min} step="any" defaultValue={example} required />
+        </label>)}
+      </>}
       <button disabled={action.pending}>Lancer l’analyse</button>
     </form>}
     {history.data?.length === 0 && <p>Aucune prédiction enregistrée.</p>}
     {history.data?.map((item) => <article className="panel" key={item.id}>
-      <h2>{item.kind} · {item.modelVersion}</h2><p>{formatDate(item.createdAt)}</p><pre>{item.result}</pre>
+      <h2>{item.measurementId === null ? "Rejeu AI4I" : item.kind} · {item.modelVersion}</h2>
+      <p>{formatDate(item.createdAt)}</p>
+      <PredictionResult item={item} />
     </article>)}
   </>;
+}
+
+function PredictionResult({ item }: { item: Prediction }) {
+  if (item.measurementId !== null) return <pre>{item.result}</pre>;
+  const result = JSON.parse(item.result) as { failureClass: 0 | 1; failureScore: number; decisionThreshold: number };
+  return <p>{result.failureClass === 1 ? "Défaillance détectée" : "Pas de défaillance détectée"}
+    {" · Score "}{result.failureScore.toLocaleString("fr", { maximumFractionDigits: 4 })}
+    {" · Seuil "}{result.decisionThreshold.toLocaleString("fr", { maximumFractionDigits: 4 })}
+  </p>;
 }

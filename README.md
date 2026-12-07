@@ -82,7 +82,7 @@ Keycloak utilise son propre service PostgreSQL `keycloak-db` et le volume `keycl
 | 3 · Mesure critique | Enregistre 95 °C, 3 mm/s, 12 A et 1500 tr/min. | **Alertes** affiche une alerte critique liée à la machine. |
 | 4 · Prise en charge | Avec le responsable maintenance, acquitte l’alerte puis clique sur **Planifier une intervention**. Entre l’UUID du technicien et une description. | L’alerte garde la date du premier acquittement. L’intervention démarre au statut **Planifiée**. |
 | 5 · Intervention | Avec le technicien affecté, ouvre **Interventions**, clique sur **Démarrer**, ajoute un rapport puis clique sur **Terminer**. | Le rapport est daté dans **Afficher les rapports** et le statut devient **Terminée**. Un autre technicien ne voit pas cette intervention. |
-| 6 · Prédiction | Avec le responsable maintenance, un analyste ou le Super Admin, ouvre **Analyse**, sélectionne la machine et lance **Défaillance**. | Avec le FastAPI actuel, l’application affiche qu’aucun modèle compatible n’est disponible. L’historique reste vide. |
+| 6 · Prédiction | Avec le responsable maintenance, un analyste ou le Super Admin, ouvre **Analyse**, sélectionne la machine et lance **Défaillance (rejeu AI4I)** avec les valeurs préremplies. | L’historique affiche la décision, le score, le seuil et la version du modèle sous la mention **Rejeu AI4I**. |
 
 Les seuils sont des valeurs de démonstration. Une alerte de vigilance est créée à partir de 75 °C ou 6 mm/s. Elle est critique à partir de 90 °C ou 10 mm/s. Une mesure et son alerte sont enregistrées dans la même transaction. Le couple équipement et horodatage identifie une mesure et évite les doublons.
 
@@ -93,8 +93,18 @@ Pour vérifier la protection côté API, exécute `curl -i http://127.0.0.1:8080
 - `MonitoringController` expose les routes HTTP. `ApiSecurity` contrôle les rôles et `MonitoringService` vérifie aussi l’affectation des techniciens à partir du sujet du JWT.
 - `MonitoringRepository` utilise Spring JDBC pour les opérations d’historique et les écritures atomiques. Les sites et machines restent gérés par Hibernate. Flyway V2 crée les tables de suivi.
 - L’interface React appelle ces routes via l’adaptateur Keycloak existant. L’ingestion est testable depuis la fiche machine et depuis `POST /api/measurements` avec un JWT de rôle autorisé.
-- `PredictionService` consulte `GET /ready` sur `ML_BASE_URL`, puis transmet la dernière mesure à `POST /predict/failure`, `/predict/anomaly` ou `/predict/rul`. Le contrat d’intégration provisoire envoie `machineId`, `measuredAt`, `temperatureC`, `vibrationMmS`, `currentA` et `rotationalSpeedRpm`. Une réponse JSON objet avec `modelVersion` permet d’enregistrer le résultat avec sa mesure, sa machine et son horodatage. Les modèles et leurs schémas d’entrée restent à confirmer avec l’équipe ML, notamment pour le RUL qui peut nécessiter une fenêtre de mesures.
+- Pour la classification, React envoie `machineId`, `kind: "FAILURE"` et un objet `ai4i` avec les six entrées. Spring Boot transmet cet objet à FastAPI et enregistre les entrées et le résultat sous la machine sélectionnée. La migration Flyway V3 permet de distinguer le rejeu d’une prédiction issue d’une mesure enregistrée. Les routes d’inférence Anomalie et RUL restent à implémenter côté ML.
 - Depuis `backend/`, `mvn verify` lance les tests. Pour inclure les tests d’intégration, configure une base PostgreSQL de test et active `MAINTENAI_POSTGRES_TEST=true`.
+
+### Démarrer Compose avec le modèle AI4I
+
+Les deux artefacts locaux doivent être présents dans `datasets/processed/ai4i_comparison/`. Le [guide ML](ml-service/app/models/README.md) décrit les fichiers attendus. Depuis la racine du dépôt, démarre la pile avec le montage des artefacts en lecture seule.
+
+~~~powershell
+docker compose -f compose.yaml -f compose.ai4i.yaml up -d --build
+~~~
+
+Le test d’intégration Java du rejeu utilise une vraie base de test et FastAPI. Avec ces services démarrés, configure aussi `MAINTENAI_AI4I_TEST=true` et `ML_BASE_URL` pour exécuter ce test avec Maven.
 
 ## Reprendre une base créée avec Prisma
 

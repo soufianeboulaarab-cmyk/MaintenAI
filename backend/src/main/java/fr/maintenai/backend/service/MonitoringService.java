@@ -97,7 +97,7 @@ public class MonitoringService {
                 .orElseThrow(() -> new MonitoringException(NOT_FOUND, "Intervention introuvable."));
     }
 
-    private void requireMachine(UUID machine) {
+    void requireMachine(UUID machine) {
         if (!machines.existsById(machine)) {
             throw new MonitoringException(NOT_FOUND, "Équipement introuvable.");
         }

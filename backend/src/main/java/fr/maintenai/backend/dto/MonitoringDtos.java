@@ -1,6 +1,8 @@
 package fr.maintenai.backend.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -35,7 +37,14 @@ public final class MonitoringDtos {
 
     public enum PredictionKind { FAILURE, ANOMALY, RUL }
 
-    public record PredictionInput(@NotNull UUID machineId, @NotNull PredictionKind kind) {}
+    public record Ai4iInput(@NotNull @Pattern(regexp = "[LMH]") String productType,
+            @NotNull @DecimalMin(value = "-273.15", inclusive = false) BigDecimal airTemperatureC,
+            @NotNull @DecimalMin(value = "-273.15", inclusive = false) BigDecimal processTemperatureC,
+            @NotNull @PositiveOrZero BigDecimal rotationalSpeedRpm,
+            @NotNull @PositiveOrZero BigDecimal torqueNm,
+            @NotNull @PositiveOrZero BigDecimal toolWearMin) {}
+
+    public record PredictionInput(@NotNull UUID machineId, @NotNull PredictionKind kind, @Valid Ai4iInput ai4i) {}
 
     public record Prediction(UUID id, UUID measurementId, UUID machineId, PredictionKind kind, String modelVersion,
             String result, OffsetDateTime createdAt) {}
