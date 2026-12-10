@@ -85,13 +85,33 @@ export function MeasurementPanel({ id, canWrite }: { id: string; canWrite: boole
 
 export function AlertsPage({ canManage }: { canManage: boolean }) {
   const alerts = useResource<Alert[]>("/api/alerts");
+  const machines = useResource<{ id: string; name: string; serialNumber: string }[]>("/api/machines");
+  const [severity, setSeverity] = useState("");
+  const [machineId, setMachineId] = useState("");
   const action = useAction();
+  const matchingAlerts = alerts.data?.filter((alert) =>
+    (!severity || alert.severity === severity) && (!machineId || alert.machineId === machineId)
+  );
   return <section>
     <h1>Alertes</h1>
     {(alerts.error || action.error) && <p role="alert">{alerts.error || action.error}</p>}
     {!alerts.data && !alerts.error && <p role="status">Chargement des alertes…</p>}
     {alerts.data?.length === 0 && <p>Aucune alerte.</p>}
-    <div className="monitor-grid">{alerts.data?.map((alert) => <article key={alert.id} className="panel">
+    {!!alerts.data?.length && <div className="panel account-form">
+      <label>Criticité<select value={severity} onChange={(event) => setSeverity(event.target.value)}>
+        <option value="">Toutes les criticités</option>
+        <option value="WARNING">Vigilance</option>
+        <option value="CRITICAL">Critique</option>
+      </select></label>
+      {machines.data && <label>Équipement<select value={machineId} onChange={(event) => setMachineId(event.target.value)}>
+        <option value="">Tous les équipements</option>
+        {machines.data.map((machine) =>
+          <option key={machine.id} value={machine.id}>{machine.name} · {machine.serialNumber}</option>
+        )}
+      </select></label>}
+    </div>}
+    {!!alerts.data?.length && matchingAlerts?.length === 0 && <p role="status">Aucune alerte ne correspond aux filtres.</p>}
+    <div className="monitor-grid">{matchingAlerts?.map((alert) => <article key={alert.id} className="panel">
       <h2>{alert.severity === "CRITICAL" ? "Critique" : "Vigilance"}</h2>
       <p>{alert.message}</p>
       <p>{formatDate(alert.createdAt)} · <Link to={`/equipements/${alert.machineId}`}>Fiche équipement</Link></p>

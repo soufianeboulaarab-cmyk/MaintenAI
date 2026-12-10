@@ -55,13 +55,29 @@ export function SitesPage({ canWrite }: { canWrite: boolean }) {
 
 export function MachinesPage({ canWrite }: { canWrite: boolean }) {
   const machines = useResource<Machine[]>("/api/machines");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const query = search.trim().toLocaleLowerCase("fr");
+  const matchingMachines = machines.data?.filter((machine) =>
+    (!status || machine.status === status) &&
+    [machine.name, machine.serialNumber, machine.siteName, machine.type]
+      .some((value) => value.toLocaleLowerCase("fr").includes(query))
+  );
   return <section>
     <h1>Équipements</h1>
     {machines.error && <p role="alert">{machines.error}</p>}
+    {!!machines.data?.length && <div className="panel account-form">
+      <label>Rechercher un équipement<input type="search" value={search}
+        onChange={(event) => setSearch(event.target.value)} /></label>
+      <label>Statut<select value={status} onChange={(event) => setStatus(event.target.value)}>
+        <option value="">Tous les statuts</option>
+        {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+    </div>}
     {machines.data && <div className="panel">
-      {machines.data.length ? <ul>{machines.data.map((machine) => (
+      {matchingMachines?.length ? <ul>{matchingMachines.map((machine) => (
         <li key={machine.id}><Link to={machine.id}>{machine.name}</Link> · {machine.siteName} · {statuses[machine.status]}</li>
-      ))}</ul> : <p>Aucun équipement enregistré.</p>}
+      ))}</ul> : <p role="status">{machines.data.length ? "Aucun équipement ne correspond aux filtres." : "Aucun équipement enregistré."}</p>}
     </div>}
     {!machines.data && !machines.error && <p role="status">Chargement des équipements…</p>}
     {canWrite && machines.data && <MachineForm onSave={(machine) => {

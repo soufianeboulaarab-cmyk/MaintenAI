@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +70,27 @@ class MonitoringIntegrationTest {
         assertThat(status.evaluation().testRows()).isEqualTo(2000);
         assertThat(status.evaluation().failures()).isEqualTo(39);
         assertThat(status.evaluation().f1()).isBetween(0.0, 1.0);
+    }
+
+    @Test
+    void rejectsReplayOfTheSameInstantWithoutDuplicatingTheReadingOrAlert() {
+        var site = sites.save(new IndustrialSite("Atelier rejeu", "Casablanca", null));
+        var machine = machines.saveAndFlush(new Machine(site, "REPLAY-01", "Pompe", "Hydraulique"));
+        var measuredAt = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(5).truncatedTo(ChronoUnit.SECONDS);
+        var reading = service.ingest(new MeasurementInput(machine.getId(), measuredAt, 95.0, 3.0, 12.0, 1500));
+
+        var replay = new MeasurementInput(machine.getId(), measuredAt.withOffsetSameInstant(ZoneOffset.ofHours(1)),
+                76.0, 3.0, 12.0, 1500);
+        assertThatThrownBy(() -> service.ingest(replay))
+                .isInstanceOfSatisfying(MonitoringException.class,
+                        error -> assertThat(error.reason()).isEqualTo(MonitoringException.Reason.CONFLICT));
+
+        assertThat(service.measurements(machine.getId(), 30)).containsExactly(reading);
+        assertThat(service.alerts()).filteredOn(alert -> alert.machineId().equals(machine.getId()))
+                .singleElement().satisfies(alert -> {
+                    assertThat(alert.measurementId()).isEqualTo(reading.id());
+                    assertThat(alert.severity()).isEqualTo("CRITICAL");
+                });
     }
 
     @Test

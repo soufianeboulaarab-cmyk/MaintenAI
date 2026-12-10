@@ -88,6 +88,8 @@ Les seuils sont des valeurs de démonstration. Une alerte de vigilance est cré�
 
 Pour vérifier la protection côté API, exécute `curl -i http://127.0.0.1:8080/api/alerts` sans jeton. La réponse doit être `401`. Les écritures interdites à un rôle donnent `403`. Les demandes d’intervention d’un autre technicien donnent `404`, et les doublons ou transitions de statut interdites donnent `409`.
 
+Les tests d’intégration PostgreSQL vérifient le rejeu d’une mesure au même instant avec un autre décalage UTC et contrôlent qu’une seule mesure et une seule alerte sont conservées. Ils vérifient aussi les autorisations HTTP appliquées par Spring Security avec des rôles de realm simulés. Pour valider la connexion et les jetons émis par Keycloak, suis la préparation des comptes ci-dessus, puis rejoue le CSV avec le compte de service.
+
 ### Comprendre le code et raccorder FastAPI
 
 - `MonitoringController` expose les routes HTTP. `ApiSecurity` contrôle les rôles et `MonitoringService` vérifie aussi l’affectation des techniciens à partir du sujet du JWT.
@@ -98,6 +100,7 @@ Pour vérifier la protection côté API, exécute `curl -i http://127.0.0.1:8080
 
 ### Vérifier les écrans de suivi
 
+- Dans **Équipements**, recherche la machine par nom ou par numéro de série, puis applique le filtre **Statut**. Dans **Alertes**, sélectionne **Critique** et le nom de la machine pour retrouver son alerte. Efface les filtres pour retrouver la liste complète.
 - Ouvre **Tableau de bord** après avoir enregistré une mesure récente. Vérifie le compteur des dernières 24 heures et, si la mesure a créé une alerte, la liste des dernières alertes. Après acquittement, reviens au tableau de bord pour vérifier que le compteur des alertes à acquitter a baissé.
 - En tant qu’analyste, responsable maintenance ou Super Admin, ouvre **Analyse**. Après un rejeu réussi, **Versions utilisées** affiche le nombre de prédictions enregistrées et la dernière utilisation par type et version. Ces compteurs proviennent de PostgreSQL et décrivent l’usage du modèle.
 - Les routes de lecture associées sont `GET /api/dashboard` et `GET /api/predictions/models`. Les droits sont vérifiés côté Spring Security.
