@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useResource } from "../services/useResource";
+import { Ai4iSimulationPanel } from "./Ai4iSimulationPanel";
+import { PumpSimulationPanel } from "./PumpSimulationPanel";
 
 type Dashboard = {
   counts: {
@@ -10,12 +13,36 @@ type Dashboard = {
     createdAt: string; acknowledgedAt: string | null }[];
 };
 
-export function DashboardPage() {
+type Equipment = { id: string; name: string; type: string; status: string };
+const simulationTypes = new Set(["Tour CNC", "Fraiseuse CNC", "Pompe centrifuge"]);
+
+export function DashboardPage({ canRun }: { canRun: boolean }) {
   const { data, error } = useResource<Dashboard>("/api/dashboard");
+  const machines = useResource<Equipment[]>("/api/machines");
+  const [equipment, setEquipment] = useState("");
+  const simulatable = machines.data?.filter((machine) => machine.status === "ACTIVE" && simulationTypes.has(machine.type));
   return <section>
     <h1>Tableau de bord</h1>
     {error && <p role="alert">{error}</p>}
     {!data && !error && <p role="status">Chargement du tableau de bord…</p>}
+    {canRun && <>
+      <div className="panel simulation-equipment">
+        <label className="account-form">
+          Équipement de simulation
+          <select value={equipment} onChange={(event) => setEquipment(event.target.value)}>
+            <option value="">Choisir un équipement</option>
+            {simulatable?.map((machine) => <option key={machine.id} value={machine.id}>{machine.name}</option>)}
+          </select>
+        </label>
+        {!!simulatable?.length && <p>Les simulations lancées continuent lorsque tu changes d’équipement.</p>}
+        {machines.error && <p role="alert">{machines.error}</p>}
+        {simulatable?.length === 0 && <p>Aucun équipement de simulation actif. <Link to="/equipements">Voir les équipements</Link></p>}
+      </div>
+      {simulatable?.map((machine) => <div key={machine.id} hidden={equipment !== machine.id}>
+        {machine.type === "Pompe centrifuge" ? <PumpSimulationPanel equipmentLabel={machine.name} />
+          : <Ai4iSimulationPanel equipmentLabel={machine.name} machineId={machine.id} />}
+      </div>)}
+    </>}
     {data && <>
       <div className="monitor-grid">
         <div className="panel">

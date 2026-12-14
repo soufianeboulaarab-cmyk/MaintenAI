@@ -48,11 +48,12 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
   return fetch(path, { ...options, headers });
 }
 
-export async function submit(path: string, body: Record<string, unknown>, method = "POST") {
+export async function submit(path: string, body: Record<string, unknown>, method = "POST", signal?: AbortSignal) {
   const response = await apiFetch(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   if (response.status === 403) throw new Error("Ton rôle ne permet pas cette action.");
   if (!response.ok) {

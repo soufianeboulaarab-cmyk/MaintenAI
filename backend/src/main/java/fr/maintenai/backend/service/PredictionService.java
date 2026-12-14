@@ -109,6 +109,53 @@ public class PredictionService {
         return value.isNumber() && value.asDouble() >= 0 && value.asDouble() <= 1;
     }
 
+    public JsonNode machineToolAnomaly(Ai4iInput input) {
+        try {
+            var result = ml.post().uri("/predict/ai4i-thermal-anomaly").body(input)
+                    .retrieve().body(JsonNode.class);
+            if (result == null || !result.path("modelVersion").isString()
+                    || !result.path("exceedsThreshold").isBoolean() || !result.path("residualC").isNumber()
+                    || !result.path("thresholdC").isNumber() || !result.path("expectedGapC").isNumber()) {
+                throw new MonitoringException(UPSTREAM_FAILURE, "Résultat thermique AI4I invalide.");
+            }
+            return result;
+        } catch (ResourceAccessException exception) {
+            throw new MonitoringException(UNAVAILABLE, "Le service ML ne répond pas.");
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 503) {
+                throw new MonitoringException(UNAVAILABLE, "Le détecteur thermique AI4I est indisponible.");
+            }
+            throw new MonitoringException(UPSTREAM_FAILURE, "Le service ML a refusé l’analyse thermique.");
+        } catch (RestClientException exception) {
+            throw new MonitoringException(UPSTREAM_FAILURE, "La réponse du service ML est illisible.");
+        }
+    }
+
+    public JsonNode pumpStep(long step) {
+        if (step < 0) {
+            throw new MonitoringException(NOT_FOUND, "Observation de pompe inconnue.");
+        }
+        try {
+            var observation = ml.get().uri("/simulate/pump/{step}", step).retrieve().body(JsonNode.class);
+            if (observation == null || !observation.isObject() || observation.path("sequence").asLong(-1) != step) {
+                throw new MonitoringException(UPSTREAM_FAILURE, "Observation de pompe invalide.");
+            }
+            return observation;
+        } catch (ResourceAccessException exception) {
+            throw new MonitoringException(UNAVAILABLE, "Le service ML ne répond pas.");
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 503) {
+                throw new MonitoringException(UNAVAILABLE, "Le modèle ou le rejeu Motor 4 est indisponible.");
+            }
+            if (exception.getStatusCode().value() == 404) {
+                throw new MonitoringException(NOT_FOUND, "Observation de pompe inconnue.");
+            }
+            throw new MonitoringException(UPSTREAM_FAILURE, "Le service ML a refusé le rejeu de la pompe.");
+        } catch (RestClientException exception) {
+            throw new MonitoringException(UPSTREAM_FAILURE, "La réponse du service ML est illisible.");
+        }
+    }
+
     public BaselineStatus baselineStatus() {
         boolean ready;
         try {

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +38,11 @@ class MonitoringController {
     @GetMapping("/api/dashboard")
     Dashboard dashboard() {
         return monitoring.dashboard();
+    }
+
+    @GetMapping("/api/simulations/pump/{step}")
+    JsonNode pumpStep(@PathVariable long step) {
+        return predictions.pumpStep(step);
     }
 
     @GetMapping("/api/predictions/baseline")
@@ -100,6 +106,11 @@ class MonitoringController {
     @ResponseStatus(HttpStatus.CREATED)
     Prediction run(@Valid @RequestBody PredictionInput input) {
         return predictions.run(input);
+    }
+
+    @PostMapping("/api/simulations/machine-tool/anomaly")
+    JsonNode machineToolAnomaly(@Valid @RequestBody Ai4iInput input) {
+        return predictions.machineToolAnomaly(input);
     }
 
     @GetMapping("/api/machines/{id}/predictions")

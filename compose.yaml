@@ -85,6 +85,11 @@ services:
 
   ml-service:
     build: ./ml-service
+    environment:
+      MAINTENAI_PUMP_MODEL_DIR: /pump-data/nln-emp-motor4
+      MAINTENAI_MACHINE_TOOL_ANOMALY: /pump-data/ai4i-thermal-anomaly-v1/thermal-model.json
+    volumes:
+      - ./datasets/processed:/pump-data:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
       interval: 5s

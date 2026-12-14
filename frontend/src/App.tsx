@@ -66,7 +66,7 @@ export function App() {
   const canRun = canManage || (account?.roles.includes("ANALYST") ?? false);
   const navigation = sections.filter(({ path }) => path !== "/interventions" || canIntervene);
   const pageByPath: Record<string, ReactNode> = {
-    "/tableau-de-bord": <DashboardPage />,
+    "/tableau-de-bord": <DashboardPage canRun={canRun} />,
     "/sites": <SitesPage canWrite={canWrite} />,
     "/equipements": <MachinesPage canWrite={canWrite} />,
     "/alertes": <AlertsPage canManage={canManage} />,

@@ -45,9 +45,10 @@ class ApiSecurity {
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER")
                         .requestMatchers("/api/interventions", "/api/interventions/**")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "TECHNICIAN")
-                        .requestMatchers(HttpMethod.GET, "/api/predictions/models", "/api/predictions/baseline")
+                        .requestMatchers(HttpMethod.GET, "/api/predictions/models", "/api/predictions/baseline",
+                                "/api/simulations/pump/*")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "ANALYST")
-                        .requestMatchers(HttpMethod.POST, "/api/predictions/run")
+                        .requestMatchers(HttpMethod.POST, "/api/predictions/run", "/api/simulations/machine-tool/anomaly")
                             .hasAnyRole("SUPER_ADMIN", "MAINTENANCE_MANAGER", "ANALYST")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(roles())))

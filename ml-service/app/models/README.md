@@ -2,15 +2,30 @@
 
 ## Baseline AI4I
 
-Depuis le dossier `ml-service`, configure le répertoire local généré par
-l’évaluation et démarre FastAPI.
+Depuis le dossier `ml-service`, publie le rapport de test de la Random
+Forest V2 déjà entraînée, puis démarre FastAPI avec ce modèle.
 
 ```powershell
-$env:MAINTENAI_AI4I_MODEL_DIR = (Resolve-Path ../datasets/processed/ai4i_comparison).Path
+.venv/Scripts/python.exe -m evaluation.evaluate_ai4i --version v2
+$env:MAINTENAI_AI4I_MODEL_DIR = (Resolve-Path ../datasets/processed/ai4i-random-forest-v2).Path
 .venv/Scripts/python.exe -m uvicorn app.main:app
 ```
 
-Ce dossier contient `ai4i-random-forest-v1.joblib` et `test_evaluation.json`.
+Pour reconstruire la V2 depuis le jeu AI4I officiel, exécute ces étapes
+dans l’environnement Python du projet.
+
+```powershell
+python -m preprocessing.download_ai4i
+python -m preprocessing.select_ai4i_features
+python -m preprocessing.split_ai4i
+python -m training.train_ai4i
+python -m training.compare_ai4i
+python -m training.improve_ai4i_forest
+python -m evaluation.evaluate_ai4i --version v2
+```
+
+Ce dossier contient `ai4i-random-forest-v2.joblib` et `test_evaluation.json`.
+Le rapport donne le seuil de décision de la V2, fixé à 0,21.
 Utilise les artefacts produits localement ou issus d’une source approuvée.
 Le service contrôle l’empreinte du modèle, le schéma et la version de
 scikit-learn avant de charger le fichier joblib. Pour un démarrage en

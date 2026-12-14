@@ -4,7 +4,7 @@ services:
       MAINTENAI_AI4I_EVALUATION: /models/ai4i-evaluation.json
     volumes:
       - type: bind
-        source: ./datasets/processed/ai4i_comparison/test_evaluation.json
+        source: ./datasets/processed/ai4i-random-forest-v2/test_evaluation.json
         target: /models/ai4i-evaluation.json
         read_only: true
         bind:
@@ -14,7 +14,7 @@ services:
       MAINTENAI_AI4I_MODEL_DIR: /models/ai4i
     volumes:
       - type: bind
-        source: ./datasets/processed/ai4i_comparison
+        source: ./datasets/processed/ai4i-random-forest-v2
         target: /models/ai4i
         read_only: true
         bind:
