@@ -44,6 +44,18 @@ th, td { padding: 0.35rem 0.75rem 0.35rem 0; text-align: left; overflow-wrap: an
 .monitor-grid { display: grid; gap: 1rem; }
 .monitor-grid > article > * + * { margin-top: 0.6rem; }
 .monitor-grid article a { display: block; }
+.simulation-equipment { margin-bottom: 1rem; }
+.simulation-equipment .account-form { margin: 0; gap: 0.3rem; }
+.ai4i-simulation { margin-bottom: 1rem; }
+.ai4i-simulation .table-scroll { margin-top: 0.75rem; }
+.simulation-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.75rem; }
+.simulation-counts dt { font-size: 0.9rem; }
+.simulation-counts dd { margin: 0.25rem 0 0; font-size: 1.2rem; font-weight: 650; }
+.simulation-counts .anomaly-types { font-size: 0.9rem; font-weight: 400; }
+.pump-simulation { max-width: 58rem; }
+.pump-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-block: 1rem; }
+.pump-controls select { padding: 0.4rem; border: 1px solid #9bafb5; border-radius: 0.4rem; font: inherit; }
+.pump-history { max-height: 24rem; }
 .measure-chart { height: 7rem; display: flex; gap: 0.25rem; align-items: end; border-bottom: 1px solid #9bafb5; }
 .measure-chart > div { flex: 1; background: #23746c; min-width: 0; }
 .table-scroll, pre { overflow: auto; }

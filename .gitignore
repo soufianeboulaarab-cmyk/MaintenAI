@@ -13,3 +13,4 @@ datasets/raw/*
 datasets/processed/*
 !datasets/raw/.gitkeep
 !datasets/processed/.gitkeep
+/frontend/public/cnc-vibration-replay.json

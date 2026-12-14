@@ -130,7 +130,7 @@ Pour la démonstration des seuils, remplace le chemin du CSV dans la commande pa
 
 ### Démarrer Compose avec le modèle AI4I
 
-Les deux artefacts locaux doivent être présents dans `datasets/processed/ai4i_comparison/`. Le [guide ML](ml-service/app/models/README.md) décrit les fichiers attendus. Depuis la racine du dépôt, démarre la pile avec le montage des artefacts en lecture seule.
+Le modèle V2 et son rapport doivent être présents dans `datasets/processed/ai4i-random-forest-v2/`. Récupère-les auprès de l’équipe ou génère-les avec les scripts indiqués dans le [guide ML](ml-service/app/models/README.md). Depuis la racine du dépôt, démarre la pile avec le montage des artefacts en lecture seule.
 
 ~~~powershell
 docker compose -f compose.yaml -f compose.ai4i.yaml up -d --build
@@ -138,7 +138,82 @@ docker compose -f compose.yaml -f compose.ai4i.yaml up -d --build
 
 Sous **Analyse**, l’encart du modèle affiche la disponibilité annoncée par FastAPI. Il affiche aussi la précision, le rappel, le score F1 et le seuil du rapport AI4I monté en lecture seule. Ces valeurs décrivent le lot de test AI4I. La liste **Versions utilisées** décrit les prédictions enregistrées dans MaintenAI.
 
+Pour lancer le flux IoT de démonstration depuis le navigateur, ouvre
+**Tableau de bord → Équipement de simulation** avec un compte
+Super Admin, responsable maintenance ou analyste. Choisis le **Tour CNC**
+ou la **Fraiseuse CNC** enregistrée. Chaque équipement dispose de son propre
+flux continu, fondé sur le même profil synthétique AI4I.
+La Random Forest V2 estime le risque de panne. Le détecteur thermique
+estime l’écart attendu entre la température du procédé et celle de l’air
+à partir de la vitesse et du couple, puis confirme les écarts inhabituels
+sur deux observations consécutives. Le flux injecte des hausses et des
+baisses de température en épisodes dont le moment, la durée et le sens varient.
+Clique sur **Lancer la simulation**. Une nouvelle
+observation synthétique à six variables est envoyée environ toutes les
+deux secondes via l’API. Le tableau affiche le score, la prédiction et
+l’état simulé. Chaque prédiction est rattachée à l’équipement et reste
+disponible dans **Analyse**. Le compteur **Anomalies** compte chaque
+observation signalée une seule fois, même si plusieurs types sont détectés.
+Les types signalés sur la dernière observation s’affichent sous le compteur.
+Changer d’équipement laisse tourner les simulations déjà lancées. Clique sur
+**Arrêter la simulation** pour arrêter le flux sélectionné. Quitter le
+tableau de bord arrête tous les flux.
+
+Pour entraîner le détecteur thermique et produire le rapport de test, exécute
+depuis `ml-service` avec Python de l’environnement ML :
+
+```powershell
+python -m training.train_machine_tool_anomaly
+```
+
+Compose charge `datasets/processed/ai4i-thermal-anomaly-v1/thermal-model.json`
+au démarrage de FastAPI. Le rapport `test_evaluation.json` indique les blocs
+AI4I réservés au test et les sessions générées séparément. AI4I est un jeu
+synthétique de fraisage. Les résultats portent sur la démonstration et
+ne valident pas les performances sur un tour ou une fraiseuse réels.
+L’historique **Analyse** enregistre les prédictions de la V2. Les décisions
+thermiques restent visibles dans le panneau de simulation pendant le flux.
+
+Le tableau rejoue aussi des essais réels de fraisage sur Hurco VM20i à côté
+de la V2. Le broutement est évalué sur le canal acoustique `sensor1` près de
+la broche dans les [essais Purdue](https://github.com/purduelamm/mt_cutting_dataset).
+La règle vibratoire compare les valeurs RMS d’accélération et de vitesse
+vibratoire du moteur de broche à une référence de coupes saines à vitesse
+comparable. Elle est évaluée avec les annotations de coupe [MSM](https://doi.org/10.34740/kaggle/ds/8392825).
+Les trois flux sont indépendants. Pour la démonstration, le tableau
+affiche leurs résultats côte à côte à chaque pas, avec les temps d’origine
+des essais visibles au survol. Chaque lancement tire un ordre de sessions
+pour chaque capteur et conserve l’ordre d’origine des coupes d’une session.
+Le profil Tour CNC rejoue aussi les essais de fraisage Hurco.
+
+Pour refaire l’évaluation depuis `ml-service`, lance
+`python -m evaluation.evaluate_cnc_vibrations`. Place les WAV du canal
+`sensor1` dans `datasets/raw/imi-chatter` sous le nom de leur dossier
+d’expérience, par exemple `Exp0-2.wav`. Place le classeur Purdue sous
+`datasets/raw/msm-spindle/imi-chatter-labels.xlsx` et les fichiers MTConnect
+et d’annotations des sessions IMI VM20i sous `datasetN-mtc.csv` et
+`datasetN-label.csv` dans le même dossier. Les résultats par coupe sont dans
+`datasets/processed/cnc-vibration-evaluation.json`. Le tableau utilise
+`frontend/public/cnc-vibration-replay.json`, qui contient les décisions du
+modèle sur les sessions réservées rejouées dans la démo. Ce fichier est
+généré localement et doit être présent avant le build du frontend pour
+activer le rejeu de broutement et de vibration.
+
 Le test d’intégration Java du rejeu utilise une vraie base de test et FastAPI. Avec ces services démarrés, configure aussi `MAINTENAI_AI4I_TEST=true` et `ML_BASE_URL` pour exécuter ce test avec Maven. Définis aussi `MAINTENAI_AI4I_EVALUATION` vers `test_evaluation.json` pour vérifier l’affichage du rapport.
+
+### Simuler une pompe centrifuge dans le tableau de bord
+
+Dans **Équipement de simulation**, choisis **Pompe centrifuge** puis clique sur **Lancer la simulation de la pompe**. Le flux rejoue les vibrations des essais réservés NLN-EMP Motor 4 sur deux canaux et y associe un débit synthétique. Après la prise de référence initiale, les scénarios de fermeture de vanne, déséquilibre et cavitation se répètent avec des retours à la normale, jusqu’à l’arrêt manuel ou la sortie du tableau de bord. L’historique du panneau affiche les 200 dernières observations.
+
+Pour chaque observation de deux secondes simulées, FastAPI classe la même fenêtre avec la Random Forest Motor 4 et calcule les alertes SKAB à partir du débit et des deux valeurs RMS. La règle de débit compare la médiane des dix dernières mesures à la référence et confirme deux dépassements à 3 %. La règle vibratoire demande deux hausses conjointes d’au moins 5 %, dont une d’au moins 50 %. Les références utilisent les mesures de 30 à 60 secondes. La colonne **Anomalie** indique la baisse ou la hausse du débit, la hausse des vibrations ou les deux selon les règles déclenchées.
+
+Le Compose principal monte `datasets/processed/nln-emp-motor4/` dans FastAPI. Récupère auprès de l’équipe les trois artefacts `random-forest.joblib`, `training.json` et `replay.json`, ou prépare-les localement. Le script d’export utilise les deux canaux extraits de NLN-EMP, le manifeste local du découpage et le modèle déjà entraîné. Exécute-le depuis `ml-service` avec le Python de l’environnement ML.
+
+```powershell
+python -m evaluation.export_nln_pump_replay --raw <dossier-des-CSV-extraits> --manifest ../datasets/nln-emp-motor4-split.csv --trained <dossier-du-modele-entraine> --output ../datasets/processed/nln-emp-motor4
+```
+
+Pour un lancement natif, définis `MAINTENAI_PUMP_MODEL_DIR` vers le dossier exporté avant de démarrer FastAPI.
 
 ## Reprendre une base créée avec Prisma
 

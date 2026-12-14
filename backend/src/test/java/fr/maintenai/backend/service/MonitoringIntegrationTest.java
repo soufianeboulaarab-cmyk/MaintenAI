@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
 class MonitoringIntegrationTest {
+    private static final String AI4I_MODEL_VERSION = "ai4i-random-forest-v2";
+
     @Autowired MonitoringService service;
     @Autowired IndustrialSiteRepository sites;
     @Autowired MachineRepository machines;
@@ -40,18 +42,18 @@ class MonitoringIntegrationTest {
                 BigDecimal.valueOf(1551), new BigDecimal("42.8"), BigDecimal.ZERO);
 
         long priorUsage = predictions.modelUsage().stream()
-                .filter(usage -> usage.modelVersion().equals("ai4i-random-forest-v1")
+                .filter(usage -> usage.modelVersion().equals(AI4I_MODEL_VERSION)
                         && usage.kind() == PredictionKind.FAILURE)
                 .mapToLong(ModelUsage::predictionCount).sum();
         var prediction = predictions.run(new PredictionInput(machine.getId(), PredictionKind.FAILURE, observation));
 
         assertThat(prediction.measurementId()).isNull();
-        assertThat(prediction.modelVersion()).isEqualTo("ai4i-random-forest-v1");
+        assertThat(prediction.modelVersion()).isEqualTo(AI4I_MODEL_VERSION);
         assertThat(prediction.result()).contains("failureScore", "failureClass", "decisionThreshold");
         assertThat(predictions.history(machine.getId())).containsExactly(prediction);
         assertThat(predictions.modelUsage()).anySatisfy(usage -> {
             assertThat(usage.kind()).isEqualTo(PredictionKind.FAILURE);
-            assertThat(usage.modelVersion()).isEqualTo("ai4i-random-forest-v1");
+            assertThat(usage.modelVersion()).isEqualTo(AI4I_MODEL_VERSION);
             assertThat(usage.predictionCount()).isEqualTo(priorUsage + 1);
             assertThat(usage.lastPredictionAt()).isNotNull();
         });
@@ -66,7 +68,8 @@ class MonitoringIntegrationTest {
         var status = predictions.baselineStatus();
         assertThat(status.ready()).isTrue();
         assertThat(status.evaluation()).isNotNull();
-        assertThat(status.evaluation().modelVersion()).isEqualTo("ai4i-random-forest-v1");
+        assertThat(status.evaluation().modelVersion()).isEqualTo(AI4I_MODEL_VERSION);
+        assertThat(status.evaluation().threshold()).isEqualTo(0.21);
         assertThat(status.evaluation().testRows()).isEqualTo(2000);
         assertThat(status.evaluation().failures()).isEqualTo(39);
         assertThat(status.evaluation().f1()).isBetween(0.0, 1.0);
