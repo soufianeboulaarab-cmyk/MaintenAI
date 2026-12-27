@@ -1,17 +1,23 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { apiFetch, submit } from "../services/auth";
+import { Link, useSearchParams } from "react-router-dom";
+import { submit } from "../services/auth";
 import { useResource } from "../services/useResource";
 
 type Measurement = {
   id: string; measuredAt: string; temperatureC: number; vibrationMmS: number;
   currentA: number; rotationalSpeedRpm: number;
 };
-type Alert = { id: string; machineId: string; severity: string; message: string; createdAt: string; acknowledgedAt: string | null };
-type Intervention = { id: string; alertId: string; assigneeId: string; description: string; status: "PLANNED" | "IN_PROGRESS" | "COMPLETED" };
-type Report = { id: string; content: string; createdAt: string };
-type Prediction = { id: string; measurementId: string | null; kind: string; modelVersion: string; result: string; createdAt: string };
+type Alert = { id: string; machineId: string; predictionId: string | null; severity: string; message: string; createdAt: string; acknowledgedAt: string | null };
+type InterventionPriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
+type Technician = { id: string; name: string };
+type Intervention = { id: string; alertId: string; assigneeId: string; assigneeName: string | null;
+  machineType: string; priority: InterventionPriority; description: string; status: "PLANNED" | "IN_PROGRESS" | "COMPLETED" };
+type Report = { id: string; content: string; createdAt: string; flowBeforeLMin: number | null; flowAfterLMin: number | null };
+type Prediction = {
+  id: string; measurementId: string | null; kind: string; modelVersion: string; result: string; createdAt: string;
+  simulationRunId: string | null; simulationAlertId: string | null;
+};
 
 const ai4iFields = [
   { name: "airTemperatureC", label: "Température de l’air (°C)", min: -273.14, example: 24.95 },
@@ -23,6 +29,7 @@ const ai4iFields = [
 
 const formatDate = (value: string) => new Date(value).toLocaleString("fr");
 const statuses = { PLANNED: "Planifiée", IN_PROGRESS: "En cours", COMPLETED: "Terminée" };
+const priorities: Record<InterventionPriority, string> = { LOW: "Basse", NORMAL: "Normale", HIGH: "Haute", URGENT: "Urgente" };
 
 function useAction() {
   const [pending, setPending] = useState(false);
@@ -84,20 +91,24 @@ export function MeasurementPanel({ id, canWrite }: { id: string; canWrite: boole
 }
 
 export function AlertsPage({ canManage }: { canManage: boolean }) {
-  const alerts = useResource<Alert[]>("/api/alerts");
+  const [params] = useSearchParams();
+  const alertId = params.get("alerte");
+  const alerts = useResource<Alert[] | Alert>(alertId ? `/api/alerts/${encodeURIComponent(alertId)}` : "/api/alerts");
   const machines = useResource<{ id: string; name: string; serialNumber: string }[]>("/api/machines");
   const [severity, setSeverity] = useState("");
   const [machineId, setMachineId] = useState("");
   const action = useAction();
-  const matchingAlerts = alerts.data?.filter((alert) =>
+  const list = Array.isArray(alerts.data) ? alerts.data : alerts.data && [alerts.data];
+  const matchingAlerts = list?.filter((alert) =>
     (!severity || alert.severity === severity) && (!machineId || alert.machineId === machineId)
   );
   return <section>
     <h1>Alertes</h1>
+    {alertId && <p><Link to="/alertes">Voir toutes les alertes</Link></p>}
     {(alerts.error || action.error) && <p role="alert">{alerts.error || action.error}</p>}
     {!alerts.data && !alerts.error && <p role="status">Chargement des alertes…</p>}
-    {alerts.data?.length === 0 && <p>Aucune alerte.</p>}
-    {!!alerts.data?.length && <div className="panel account-form">
+    {list?.length === 0 && <p>Aucune alerte.</p>}
+    {!alertId && !!list?.length && <div className="panel account-form">
       <label>Criticité<select value={severity} onChange={(event) => setSeverity(event.target.value)}>
         <option value="">Toutes les criticités</option>
         <option value="WARNING">Vigilance</option>
@@ -110,15 +121,16 @@ export function AlertsPage({ canManage }: { canManage: boolean }) {
         )}
       </select></label>}
     </div>}
-    {!!alerts.data?.length && matchingAlerts?.length === 0 && <p role="status">Aucune alerte ne correspond aux filtres.</p>}
-    <div className="monitor-grid">{matchingAlerts?.map((alert) => <article key={alert.id} className="panel">
+    {!!list?.length && matchingAlerts?.length === 0 && !alertId && <p role="status">Aucune alerte ne correspond aux filtres.</p>}
+    <div className="monitor-grid">{(alertId ? list?.filter((alert) => alert.id === alertId) : matchingAlerts)?.map((alert) => <article key={alert.id} className="panel">
       <h2>{alert.severity === "CRITICAL" ? "Critique" : "Vigilance"}</h2>
       <p>{alert.message}</p>
       <p>{formatDate(alert.createdAt)} · <Link to={`/equipements/${alert.machineId}`}>Fiche équipement</Link></p>
+      {alert.predictionId && <p><Link to={`/analyse?equipement=${alert.machineId}#prediction-${alert.predictionId}`}>Voir l’historique des prédictions</Link></p>}
       {alert.acknowledgedAt ? <p>Acquittée le {formatDate(alert.acknowledgedAt)}</p>
         : canManage && <button disabled={action.pending} onClick={() => void action.run(async () => {
           const updated: Alert = await (await submit(`/api/alerts/${alert.id}/acknowledge`, {}, "PATCH")).json();
-          alerts.setData((data) => data?.map((item) => item.id === updated.id ? updated : item));
+          alerts.setData((data) => Array.isArray(data) ? data.map((item) => item.id === updated.id ? updated : item) : updated);
         })}>Acquitter</button>}
       {canManage && <Link to={`/interventions?alerte=${alert.id}`}>Planifier une intervention</Link>}
     </article>)}</div>
@@ -127,6 +139,19 @@ export function AlertsPage({ canManage }: { canManage: boolean }) {
 
 export function InterventionsPage({ canManage }: { canManage: boolean }) {
   const interventions = useResource<Intervention[]>("/api/interventions");
+  return <section>
+    <h1>Interventions</h1>
+    {interventions.error && <p role="alert">{interventions.error}</p>}
+    {!interventions.data && !interventions.error && <p role="status">Chargement des interventions…</p>}
+    {canManage && <InterventionPlan onPlan={(item) => interventions.setData((data) => [item, ...(data ?? [])])} />}
+    {interventions.data?.length === 0 && <p>Aucune intervention.</p>}
+    <div className="monitor-grid">{interventions.data?.map((item) => <InterventionCard key={item.id} item={item}
+      onChange={(updated) => interventions.setData((data) => data?.map((entry) => entry.id === updated.id ? updated : entry))} />)}</div>
+  </section>;
+}
+
+function InterventionPlan({ onPlan }: { onPlan: (item: Intervention) => void }) {
+  const technicians = useResource<Technician[]>("/api/technicians");
   const action = useAction();
   const initialAlert = new URLSearchParams(window.location.search).get("alerte") ?? "";
   function plan(event: FormEvent<HTMLFormElement>) {
@@ -135,62 +160,88 @@ export function InterventionsPage({ canManage }: { canManage: boolean }) {
     const values = Object.fromEntries(new FormData(form));
     void action.run(async () => {
       const item: Intervention = await (await submit("/api/interventions", values)).json();
-      interventions.setData((data) => [item, ...(data ?? [])]);
+      onPlan(item);
       form.reset();
     });
   }
-  return <section>
-    <h1>Interventions</h1>
-    {(interventions.error || action.error) && <p role="alert">{interventions.error || action.error}</p>}
-    {!interventions.data && !interventions.error && <p role="status">Chargement des interventions…</p>}
-    {canManage && <form className="panel account-form" onSubmit={plan}>
+  return <form className="panel account-form" onSubmit={plan}>
       <h2>Planifier</h2>
+      {action.error && <p role="alert">{action.error}</p>}
       <label>Identifiant de l’alerte<input name="alertId" required defaultValue={initialAlert} /></label>
-      <label>Identifiant Keycloak du technicien<input name="assigneeId" required /></label>
+      <label>Technicien<select name="assigneeId" required defaultValue="" disabled={!technicians.data?.length}>
+        <option value="">Choisir un technicien</option>
+        {technicians.data?.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+      </select></label>
+      {technicians.error && <p role="alert">Impossible de charger l’annuaire des techniciens.</p>}
+      {!technicians.data && !technicians.error && <p role="status">Chargement des techniciens…</p>}
+      {technicians.data?.length === 0 && <p role="status">Aucun technicien actif dans Keycloak.</p>}
+      <label>Priorité<select name="priority" defaultValue="NORMAL">
+        {Object.entries(priorities).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
       <label>Description<input name="description" required maxLength={2000} /></label>
-      <button disabled={action.pending}>Planifier</button>
-    </form>}
-    {interventions.data?.length === 0 && <p>Aucune intervention.</p>}
-    <div className="monitor-grid">{interventions.data?.map((item) => <InterventionCard key={item.id} item={item}
-      onChange={(updated) => interventions.setData((data) => data?.map((entry) => entry.id === updated.id ? updated : entry))} />)}</div>
-  </section>;
+      <button disabled={action.pending || !technicians.data?.length}>Planifier</button>
+    </form>;
 }
 
 function InterventionCard({ item, onChange }: { item: Intervention; onChange: (updated: Intervention) => void }) {
-  const [reports, setReports] = useState<Report[]>();
+  const [showReports, setShowReports] = useState(false);
+  const [reportsRevision, setReportsRevision] = useState(0);
   const action = useAction();
+  const isPump = item.machineType === "Pompe centrifuge";
   const next = item.status === "PLANNED" ? "IN_PROGRESS" : "COMPLETED";
   return <article className="panel">
     <h2>{statuses[item.status]}</h2><p>{item.description}</p>
+    <p>Priorité {priorities[item.priority]}{item.assigneeName && <> · Technicien {item.assigneeName}</>}</p>
     {action.error && <p role="alert">{action.error}</p>}
     {item.status !== "COMPLETED" && <button disabled={action.pending} onClick={() => void action.run(async () => {
       onChange(await (await submit(`/api/interventions/${item.id}/status`, { status: next }, "PATCH")).json());
     })}>{item.status === "PLANNED" ? "Démarrer" : "Terminer"}</button>}
-    {reports ? <ul>{reports.map((report) => <li key={report.id}>{formatDate(report.createdAt)} · {report.content}</li>)}</ul>
-      : <button disabled={action.pending} onClick={() => void action.run(async () => {
-        const response = await apiFetch(`/api/interventions/${item.id}/reports`);
-        if (!response.ok) throw new Error("Rapports indisponibles.");
-        setReports(await response.json());
-      })}>Afficher les rapports</button>}
+    <button type="button" aria-expanded={showReports} onClick={() => setShowReports(!showReports)}>
+      {showReports ? "Masquer les rapports" : "Afficher les rapports"}
+    </button>
+    {showReports && <InterventionReports interventionId={item.id} revision={reportsRevision} />}
     <form className="account-form" onSubmit={(event) => {
       event.preventDefault();
       const form = event.currentTarget;
-      const content = new FormData(form).get("content");
+      const values = new FormData(form);
+      const content = values.get("content");
       void action.run(async () => {
-        const report: Report = await (await submit(`/api/interventions/${item.id}/reports`, { content })).json();
-        setReports((previous) => previous ? [report, ...previous] : undefined);
+        await submit(`/api/interventions/${item.id}/reports`, isPump ? {
+          content, flowBeforeLMin: Number(values.get("flowBeforeLMin")), flowAfterLMin: Number(values.get("flowAfterLMin")),
+        } : { content });
+        setReportsRevision((revision) => revision + 1);
+        setShowReports(true);
         form.reset();
       });
     }}>
-      <label>Rapport d’intervention<input name="content" required maxLength={4000} /></label>
+      <label>Rapport d’intervention<textarea name="content" rows={3} required maxLength={4000} /></label>
+      {isPump && <>
+        <label>Débit avant intervention (L/min)<input type="number" name="flowBeforeLMin" min="0" max="99999999.999" step="0.001" required /></label>
+        <label>Débit après intervention (L/min)<input type="number" name="flowAfterLMin" min="0" max="99999999.999" step="0.001" required /></label>
+      </>}
       <button disabled={action.pending}>Ajouter le rapport</button>
     </form>
   </article>;
 }
 
+function InterventionReports({ interventionId, revision }: { interventionId: string; revision: number }) {
+  const { data, error } = useResource<Report[]>(`/api/interventions/${interventionId}/reports`, revision);
+  if (error) return <p role="alert">Impossible de charger les rapports de cette intervention.</p>;
+  if (!data) return <p role="status">Chargement des rapports…</p>;
+  if (data.length === 0) return <p role="status">Aucun rapport enregistré pour cette intervention.</p>;
+  return <ul>{data.map((report) => <li key={report.id}>
+    {formatDate(report.createdAt)} · {report.content}
+    {report.flowBeforeLMin != null && report.flowAfterLMin != null && <div>
+      Débit avant intervention {report.flowBeforeLMin.toLocaleString("fr")} L/min · Débit après intervention {report.flowAfterLMin.toLocaleString("fr")} L/min
+    </div>}
+  </li>)}</ul>;
+}
+
 export function AnalysisPage({ canRun }: { canRun: boolean }) {
-  const machines = useResource<{ id: string; name: string }[]>("/api/machines");
-  const [machine, setMachine] = useState("");
+  const [params] = useSearchParams();
+  const machines = useResource<{ id: string; name: string; type: string }[]>("/api/machines");
+  const [machine, setMachine] = useState(params.get("equipement") ?? "");
+  const selected = machines.data?.find((item) => item.id === machine);
   const [usageRevision, setUsageRevision] = useState(0);
   return <section>
     <h1>Analyse</h1>
@@ -200,7 +251,7 @@ export function AnalysisPage({ canRun }: { canRun: boolean }) {
       <option value="">Choisir un équipement</option>
       {machines.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label></div>
-    {machine && <PredictionPanel key={machine} machine={machine} canRun={canRun}
+    {machine && <PredictionPanel key={machine} machine={machine} canRun={canRun && !!selected && selected.type !== "Pompe centrifuge"}
       onPrediction={() => setUsageRevision((revision) => revision + 1)} />}
   </section>;
 }
@@ -274,7 +325,7 @@ function PredictionPanel({ machine, canRun, onPrediction }: { machine: string; c
       });
     }}>
       <h2>Défaillance (rejeu AI4I)</h2>
-      <p>Anomalie et durée de vie restante (RUL) sont indisponibles pour le moment.</p>
+      <p>La durée de vie restante (RUL) est indisponible pour le moment.</p>
       <p>Les valeurs préremplies proviennent d’AI4I. Le résultat sera rattaché à cet équipement comme rejeu.</p>
       <label>Type de produit<select name="productType" defaultValue="M">
         <option value="L">L</option><option value="M">M</option><option value="H">H</option>
@@ -285,19 +336,41 @@ function PredictionPanel({ machine, canRun, onPrediction }: { machine: string; c
       <button disabled={action.pending}>Lancer l’analyse</button>
     </form>}
     {history.data?.length === 0 && <p>Aucune prédiction enregistrée.</p>}
-    {history.data?.map((item) => <article className="panel" key={item.id}>
-      <h2>{item.measurementId === null ? "Rejeu AI4I" : item.kind} · {item.modelVersion}</h2>
+    {history.data?.map((item) => <article className="panel" key={item.id} id={`prediction-${item.id}`}>
+      <h2>{item.simulationRunId ? "Simulation" : item.measurementId === null ? "Rejeu AI4I" : item.kind} · {item.modelVersion}</h2>
       <p>{formatDate(item.createdAt)}</p>
       <PredictionResult item={item} />
+      {item.simulationAlertId && <p><Link to={`/alertes?alerte=${item.simulationAlertId}`}>Voir l’alerte associée</Link></p>}
     </article>)}
   </>;
 }
 
 function PredictionResult({ item }: { item: Prediction }) {
   if (item.measurementId !== null) return <pre>{item.result}</pre>;
-  const result = JSON.parse(item.result) as { failureClass: 0 | 1; failureScore: number; decisionThreshold: number };
+  const result = JSON.parse(item.result) as {
+    failureClass: 0 | 1; failureScore: number; decisionThreshold: number; detections?: string[];
+    wearCandidate?: { immediate: boolean };
+    wearConfirmedAtReset?: boolean;
+    prediction?: { condition: "healthy" | "unbalance" | "cavitation"; score: number };
+    flowLMin?: number;
+  };
+  if (result.prediction) {
+    const labels = { healthy: "Sain", unbalance: "Déséquilibre", cavitation: "Cavitation" };
+    return <p>{labels[result.prediction.condition]} · Score {percentage.format(result.prediction.score)}
+      {" · Débit "}{result.flowLMin} L/min
+      {result.detections?.length ? ` · ${result.detections.join(" · ")}` : ""}
+    </p>;
+  }
+  if (item.modelVersion === "ai4i-wear-delayed-physical-v1") {
+    const failure = result.wearCandidate?.immediate || result.wearConfirmedAtReset;
+    return <p>{failure ? "Panne signalée par le détecteur différé" : "Aucune panne confirmée par le détecteur différé"}
+      {" · V2 à titre de comparaison "}{percentage.format(result.failureScore)}
+      {result.detections?.length ? ` · ${result.detections.join(" · ")}` : ""}
+    </p>;
+  }
   return <p>{result.failureClass === 1 ? "Défaillance détectée" : "Pas de défaillance détectée"}
     {" · Score "}{result.failureScore.toLocaleString("fr", { maximumFractionDigits: 4 })}
     {" · Seuil "}{result.decisionThreshold.toLocaleString("fr", { maximumFractionDigits: 4 })}
+    {result.detections?.length ? ` · ${result.detections.join(" · ")}` : ""}
   </p>;
 }

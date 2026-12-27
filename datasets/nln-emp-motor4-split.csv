@@ -1,0 +1,10 @@
+case,label,partition,ch4_path,ch4_crc32,ch5_path,ch5_crc32
+healthy 1,healthy,test,Vibration\Motor-4\70\healthy 1\Vibration_Motor-4_70_time-healthy 1-ch4.csv,CF5E9E22,Vibration\Motor-4\70\healthy 1\Vibration_Motor-4_70_time-healthy 1-ch5.csv,D8B65AC9
+healthy 2,healthy,train,Vibration\Motor-4\70\healthy 2\Vibration_Motor-4_70_time-healthy 2-ch4.csv,141BE6F8,Vibration\Motor-4\70\healthy 2\Vibration_Motor-4_70_time-healthy 2-ch5.csv,B99FB5F3
+healthy 3,healthy,train,Vibration\Motor-4\70\healthy 3\Vibration_Motor-4_70_time-healthy 3-ch4.csv,59A95FEE,Vibration\Motor-4\70\healthy 3\Vibration_Motor-4_70_time-healthy 3-ch5.csv,473935E5
+unbalance pump 1,unbalance,train,Vibration\Motor-4\70\unbalance pump 1\Vibration_Motor-4_70_time-unbalance pump 1-ch4.csv,E21498D1,Vibration\Motor-4\70\unbalance pump 1\Vibration_Motor-4_70_time-unbalance pump 1-ch5.csv,BC1BBCE5
+unbalance pump 2,unbalance,test,Vibration\Motor-4\70\unbalance pump 2\Vibration_Motor-4_70_time-unbalance pump 2-ch4.csv,7766272B,Vibration\Motor-4\70\unbalance pump 2\Vibration_Motor-4_70_time-unbalance pump 2-ch5.csv,3113AA18
+unbalance pump 3,unbalance,train,Vibration\Motor-4\70\unbalance pump 3\Vibration_Motor-4_70_time-unbalance pump 3-ch4.csv,ADD89BEA,Vibration\Motor-4\70\unbalance pump 3\Vibration_Motor-4_70_time-unbalance pump 3-ch5.csv,5E3443DF
+cavitation suction 1,cavitation,train,Vibration\Motor-4\70\cavitation suction 1\Vibration_Motor-4_70_time-cavitation suction 1-ch4.csv,C2D24886,Vibration\Motor-4\70\cavitation suction 1\Vibration_Motor-4_70_time-cavitation suction 1-ch5.csv,01D0D24D
+cavitation suction 3,cavitation,test,Vibration\Motor-4\70\cavitation suction 3\Vibration_Motor-4_70_time-cavitation suction 3-ch4.csv,E9D07B48,Vibration\Motor-4\70\cavitation suction 3\Vibration_Motor-4_70_time-cavitation suction 3-ch5.csv,8297F60D
+cavitation suction 4,cavitation,train,Vibration\Motor-4\70\cavitation suction 4\Vibration_Motor-4_70_time-cavitation suction 4-ch4.csv,AB5EB93C,Vibration\Motor-4\70\cavitation suction 4\Vibration_Motor-4_70_time-cavitation suction 4-ch5.csv,AD36039A

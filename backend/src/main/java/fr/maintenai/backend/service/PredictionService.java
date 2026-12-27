@@ -68,10 +68,16 @@ public class PredictionService {
                     "temperatureC", reading.temperatureC(), "vibrationMmS", reading.vibrationMmS(),
                     "currentA", reading.currentA(), "rotationalSpeedRpm", reading.rotationalSpeedRpm());
         }
+        JsonNode result = predict(input.kind(), payload);
+        return repository.insertPrediction(input.machineId(), measurementId, input.kind(),
+                result.path("modelVersion").asText(), result.toString(), ai4iInput);
+    }
+
+    JsonNode predict(PredictionKind kind, Object payload) {
         JsonNode result;
         try {
             ml.get().uri("/ready").retrieve().toBodilessEntity();
-            result = ml.post().uri("/predict/" + input.kind().name().toLowerCase(Locale.ROOT))
+            result = ml.post().uri("/predict/" + kind.name().toLowerCase(Locale.ROOT))
                     .body(payload)
                     .retrieve().body(JsonNode.class);
         } catch (ResourceAccessException exception) {
@@ -88,11 +94,10 @@ public class PredictionService {
                 || result.path("modelVersion").asText().isBlank()) {
             throw new MonitoringException(UPSTREAM_FAILURE, "Le service ML n’a pas fourni la version du modèle.");
         }
-        if (input.kind() == PredictionKind.FAILURE) {
+        if (kind == PredictionKind.FAILURE) {
             validateFailureResult(result);
         }
-        return repository.insertPrediction(input.machineId(), measurementId, input.kind(),
-                result.path("modelVersion").asText(), result.toString(), ai4iInput);
+        return result;
     }
 
     private static void validateFailureResult(JsonNode result) {
@@ -126,6 +131,28 @@ public class PredictionService {
                 throw new MonitoringException(UNAVAILABLE, "Le détecteur thermique AI4I est indisponible.");
             }
             throw new MonitoringException(UPSTREAM_FAILURE, "Le service ML a refusé l’analyse thermique.");
+        } catch (RestClientException exception) {
+            throw new MonitoringException(UPSTREAM_FAILURE, "La réponse du service ML est illisible.");
+        }
+    }
+
+    JsonNode machineToolWear(Ai4iInput observation, double v2Score) {
+        try {
+            var result = ml.post().uri("/predict/ai4i-wear")
+                    .body(Map.of("observation", observation, "v2Score", v2Score))
+                    .retrieve().body(JsonNode.class);
+            if (result == null || !result.path("modelVersion").isString()
+                    || !result.path("immediate").isBoolean() || !result.path("eligibleAtReset").isBoolean()) {
+                throw new MonitoringException(UPSTREAM_FAILURE, "Résultat du détecteur d’usure invalide.");
+            }
+            return result;
+        } catch (ResourceAccessException exception) {
+            throw new MonitoringException(UNAVAILABLE, "Le service ML ne répond pas.");
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 503 || exception.getStatusCode().value() == 404) {
+                return null;
+            }
+            throw new MonitoringException(UPSTREAM_FAILURE, "Le service ML a refusé l’analyse d’usure.");
         } catch (RestClientException exception) {
             throw new MonitoringException(UPSTREAM_FAILURE, "La réponse du service ML est illisible.");
         }

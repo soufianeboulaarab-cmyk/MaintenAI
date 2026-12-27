@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { apiFetch } from "../services/auth";
+import { Link } from "react-router-dom";
+import { recordSimulationStep } from "../services/simulation";
 
 const conditions = {
   healthy: "Sain",
@@ -37,7 +38,7 @@ type Observation = {
   anomaly: { referenceReady: boolean; types: (keyof typeof anomalyLabels)[] };
 };
 
-type Run = { controller: AbortController; timer?: number };
+type Run = { id: string; controller: AbortController; timer?: number };
 
 function ruleStatus(anomaly: Observation["anomaly"]) {
   if (!anomaly.referenceReady) return "Acquisition de la référence";
@@ -47,11 +48,14 @@ function ruleStatus(anomaly: Observation["anomaly"]) {
 const decimal = new Intl.NumberFormat("fr", { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat("fr", { style: "percent", maximumFractionDigits: 0 });
 
-export function PumpSimulationPanel({ equipmentLabel }: { equipmentLabel: string }) {
+export function PumpSimulationPanel({ equipmentLabel, machineId, onAlert }: {
+  equipmentLabel: string; machineId: string; onAlert: () => void;
+}) {
   const titleId = useId();
   const active = useRef<Run | null>(null);
   const [rows, setRows] = useState<Observation[]>([]);
   const [anomalyCount, setAnomalyCount] = useState(0);
+  const [lastAlert, setLastAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "running" | "stopped">("idle");
   const [interval, setIntervalMs] = useState(400);
   const [error, setError] = useState("");
@@ -66,18 +70,15 @@ export function PumpSimulationPanel({ equipmentLabel }: { equipmentLabel: string
 
   async function advance(run: Run, sequence: number, delay: number) {
     try {
-      const response = await apiFetch(`/api/simulations/pump/${sequence}`, {
-        signal: run.controller.signal, cache: "no-store",
-      });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error?.message ?? "Impossible de lire le flux de la pompe.");
-      }
-      const row: Observation = await response.json();
+      const { prediction, alertChanged } = await recordSimulationStep(machineId, "pump",
+        { runId: run.id, step: sequence }, run.controller.signal);
+      const row = JSON.parse(prediction.result) as Observation;
       if (active.current !== run) return;
       if (row.sequence !== sequence) throw new Error("Le flux de la pompe est désynchronisé.");
       setRows((previous) => [...previous.slice(-(historyLimit - 1)), row]);
       if (row.anomaly.types.length) setAnomalyCount((previous) => previous + 1);
+      if (prediction.simulationAlertId) setLastAlert(prediction.simulationAlertId);
+      if (alertChanged) onAlert();
       run.timer = window.setTimeout(() => void advance(run, sequence + 1, delay), delay);
     } catch (failure) {
       if (active.current !== run) return;
@@ -89,10 +90,11 @@ export function PumpSimulationPanel({ equipmentLabel }: { equipmentLabel: string
 
   function start() {
     if (active.current) return;
-    const run = { controller: new AbortController() };
+    const run = { id: crypto.randomUUID(), controller: new AbortController() };
     active.current = run;
     setRows([]);
     setAnomalyCount(0);
+    setLastAlert(null);
     setError("");
     setStatus("running");
     void advance(run, 0, interval);
@@ -122,6 +124,7 @@ export function PumpSimulationPanel({ equipmentLabel }: { equipmentLabel: string
         : <button type="button" onClick={start}>Lancer la simulation de la pompe</button>}
     </div>
     {error && <p role="alert">{error}</p>}
+    {lastAlert && <p><Link to={`/alertes?alerte=${lastAlert}`}>Consulter la dernière alerte</Link></p>}
     <p role="status">{running ? "Simulation en cours"
       : status === "stopped" ? "Simulation arrêtée" : "Simulation prête à démarrer"}</p>
     {last && <>

@@ -33,6 +33,7 @@ class FailureModel:
             stream.seek(0)
             self.pipeline = joblib.load(stream)
         self.version = version
+        self.sha256 = digest
         self.threshold = threshold
 
     def predict(self, payload: FailureInput) -> FailureResult:

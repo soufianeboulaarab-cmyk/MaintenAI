@@ -64,13 +64,22 @@ Ouvre l’application via [127.0.0.1:8080/connexion](http://127.0.0.1:8080/conne
 
 Keycloak utilise son propre service PostgreSQL `keycloak-db` et le volume `keycloak_pgdata`. Cette base conserve les comptes, les rôles et la configuration du realm. Le port PostgreSQL est accessible sur le réseau Docker dédié. Définis `KEYCLOAK_DB_PASSWORD` dans le fichier local `.env` avant la première initialisation du volume. La configuration HTTP de ce Compose sert au développement local. Après le premier import, gère les changements du realm depuis la console Keycloak, notamment les URL de redirection si tu changes le port web.
 
+Pour activer la liste des techniciens, crée le client confidentiel OpenID Connect
+`maintenai-directory` dans le realm `maintenai`. Active l’authentification du
+client et les comptes de service. Désactive les flux de connexion utilisateur
+sur ce client. Attribue `realm-management` → `view-users` à son compte de
+service, puis configure `KEYCLOAK_DIRECTORY_CLIENT_SECRET` dans `.env` et
+redémarre le backend. Seuls les responsables maintenance et les super admins
+peuvent consulter la liste dans MaintenAI. Elle contient les comptes actifs
+ayant le rôle `TECHNICIAN`.
+
 ## Guide de démonstration Dev
 
 ### Préparer les comptes et démarrer
 
 1. Depuis la racine du dépôt, lance `docker compose up -d --build` puis `docker compose ps`.
 2. Ouvre [Keycloak](http://127.0.0.1:8180/admin/) et sélectionne le realm `maintenai`.
-3. Crée ou inscris trois utilisateurs, puis attribue les rôles `INDUSTRIAL_ADMIN`, `MAINTENANCE_MANAGER` et `TECHNICIAN`. Copie l’UUID du compte technicien sous **Users → compte → Details**. Reconnecte les utilisateurs après toute attribution de rôle.
+3. Crée ou inscris trois utilisateurs, puis attribue les rôles `INDUSTRIAL_ADMIN`, `MAINTENANCE_MANAGER` et `TECHNICIAN`. Reconnecte les utilisateurs après toute attribution de rôle.
 4. Ouvre [MaintenAI](http://127.0.0.1:8080/connexion). Pour comparer les droits, déconnecte-toi entre deux comptes ou utilise des profils de navigateur séparés.
 
 ### Rejouer le parcours
@@ -80,8 +89,8 @@ Keycloak utilise son propre service PostgreSQL `keycloak-db` et le volume `keycl
 | 1 · Équipement | En tant qu’administrateur industriel, crée un site puis une machine. | La fiche affiche le site et le statut. |
 | 2 · Mesure normale | Sur la fiche de la machine, enregistre 68 °C, 3 mm/s, 12 A et 1500 tr/min. | Une ligne apparaît dans l’historique et la température apparaît dans le graphique. |
 | 3 · Mesure critique | Enregistre 95 °C, 3 mm/s, 12 A et 1500 tr/min. | **Alertes** affiche une alerte critique liée à la machine. |
-| 4 · Prise en charge | Avec le responsable maintenance, acquitte l’alerte puis clique sur **Planifier une intervention**. Entre l’UUID du technicien et une description. | L’alerte garde la date du premier acquittement. L’intervention démarre au statut **Planifiée**. |
-| 5 · Intervention | Avec le technicien affecté, ouvre **Interventions**, clique sur **Démarrer**, ajoute un rapport puis clique sur **Terminer**. | Le rapport est daté dans **Afficher les rapports** et le statut devient **Terminée**. Un autre technicien ne voit pas cette intervention. |
+| 4 · Prise en charge | Avec le responsable maintenance, acquitte l’alerte puis clique sur **Planifier une intervention**. Sélectionne un technicien actif, une priorité et renseigne la description. | L’alerte garde la date du premier acquittement. L’intervention démarre au statut **Planifiée**. |
+| 5 · Intervention | Avec le technicien affecté, ouvre **Interventions**, clique sur **Démarrer**, ajoute un rapport puis clique sur **Terminer**. Pour une pompe, saisis aussi les débits avant et après intervention en L/min. | Le rapport daté et les débits sont visibles dans **Afficher les rapports**. Le statut devient **Terminée**. Un autre technicien ne voit pas cette intervention. |
 | 6 · Prédiction | Avec le responsable maintenance, un analyste ou le Super Admin, ouvre **Analyse**, sélectionne la machine et lance **Défaillance (rejeu AI4I)** avec les valeurs préremplies. | L’historique affiche la décision, le score, le seuil et la version du modèle sous la mention **Rejeu AI4I**. |
 
 Les seuils sont des valeurs de démonstration. Une alerte de vigilance est créée à partir de 75 °C ou 6 mm/s. Elle est critique à partir de 90 °C ou 10 mm/s. Une mesure et son alerte sont enregistrées dans la même transaction. Le couple équipement et horodatage identifie une mesure et évite les doublons.
@@ -95,7 +104,7 @@ Les tests d’intégration PostgreSQL vérifient le rejeu d’une mesure au mêm
 - `MonitoringController` expose les routes HTTP. `ApiSecurity` contrôle les rôles et `MonitoringService` vérifie aussi l’affectation des techniciens à partir du sujet du JWT.
 - `MonitoringRepository` utilise Spring JDBC pour les opérations d’historique et les écritures atomiques. Les sites et machines restent gérés par Hibernate. Flyway V2 crée les tables de suivi.
 - L’interface React appelle ces routes via l’adaptateur Keycloak existant. L’ingestion est testable depuis la fiche machine et depuis `POST /api/measurements` avec un JWT de rôle autorisé.
-- Pour la classification, React envoie `machineId`, `kind: "FAILURE"` et un objet `ai4i` avec les six entrées. Spring Boot transmet cet objet à FastAPI et enregistre les entrées et le résultat sous la machine sélectionnée. La migration Flyway V3 permet de distinguer le rejeu d’une prédiction issue d’une mesure enregistrée. L’écran Analyse indique que les modèles Anomalie et RUL sont indisponibles. Le lancement proposé dans le formulaire concerne le rejeu AI4I.
+- Pour la classification lancée depuis **Analyse**, React envoie `machineId`, `kind: "FAILURE"` et un objet `ai4i` avec les six entrées. Spring Boot transmet cet objet à FastAPI et enregistre les entrées et le résultat sous la machine sélectionnée. La migration Flyway V3 permet de distinguer le rejeu d’une prédiction issue d’une mesure enregistrée. Le dashboard lance les simulations et la migration V4 relie leurs prédictions aux alertes.
 - Depuis `backend/`, `mvn verify` lance les tests. Pour inclure les tests d’intégration, configure une base PostgreSQL de test et active `MAINTENAI_POSTGRES_TEST=true`.
 
 ### Vérifier les écrans de suivi
@@ -171,8 +180,39 @@ au démarrage de FastAPI. Le rapport `test_evaluation.json` indique les blocs
 AI4I réservés au test et les sessions générées séparément. AI4I est un jeu
 synthétique de fraisage. Les résultats portent sur la démonstration et
 ne valident pas les performances sur un tour ou une fraiseuse réels.
-L’historique **Analyse** enregistre les prédictions de la V2. Les décisions
-thermiques restent visibles dans le panneau de simulation pendant le flux.
+L’historique **Analyse** enregistre les prédictions du détecteur différé et le
+score de la V2 utilisé pour la comparaison. Les décisions thermiques restent
+visibles dans le panneau de simulation pendant le flux.
+
+L’usure du tour et de la fraiseuse augmente de 2, 3 ou 5 minutes selon le type
+de produit. La simulation marque certaines fins de vie comme des pannes et
+remet le compteur à zéro à la mesure suivante, comme après un changement d’outil.
+Le détecteur différé utilise cette nouvelle mesure pour finaliser la décision
+sur la coupe précédente. Le dashboard compare les deux décisions sur les mêmes
+coupes finalisées. Le détecteur différé conserve aussi une alerte V2 lorsque la
+puissance mécanique sort de la plage simulée de 3,5 à 9 kW ou que le produit de
+l’usure par le couple dépasse la limite du type L, M ou H. Le détecteur différé
+déclenche les alertes de panne des deux machines. Quand une remise à zéro confirme
+une panne, l’alerte remonte à la coupe précédente. Les détecteurs d’anomalies
+peuvent aussi ouvrir ou enrichir une alerte de suivi.
+
+Avec le modèle V2 et le CSV AI4I déjà préparés, exécute ces commandes depuis
+`ml-service/` dans l’environnement Python du projet, avec Node.js 24 disponible.
+
+```text
+python -m training.compare_ai4i_v2_specialists
+python -m evaluation.evaluate_ai4i_wear_rescue
+python -m evaluation.compare_ai4i_live_wear --rows 10000
+```
+
+Le dernier script rejoue le générateur du dashboard avec une graine fixe par
+machine et écrit `datasets/processed/ai4i-wear-rescue/simulation_comparison.json`.
+Pour comparer le détecteur différé d’origine à la règle déployée, lance
+`python -m evaluation.diagnose_ai4i_live_wear_losses`. Le rapport
+`datasets/processed/ai4i-wear-rescue/simulation_loss_analysis.json` détaille les
+coupes récupérées, les fausses alertes et les résultats sur les flux de contrôle.
+Relance ensuite la pile avec `compose.ai4i.yaml` pour charger le détecteur dans
+le service ML local.
 
 Le tableau rejoue aussi des essais réels de fraisage sur Hurco VM20i à côté
 de la V2. Le broutement est évalué sur le canal acoustique `sensor1` près de
@@ -197,13 +237,22 @@ et d’annotations des sessions IMI VM20i sous `datasetN-mtc.csv` et
 `frontend/public/cnc-vibration-replay.json`, qui contient les décisions du
 modèle sur les sessions réservées rejouées dans la démo. Ce fichier est
 généré localement et doit être présent avant le build du frontend pour
-activer le rejeu de broutement et de vibration.
+activer le rejeu de broutement et de vibration. Le backend lit ce même fichier
+en lecture seule dans Compose pour vérifier les détections associées aux coupes.
 
 Le test d’intégration Java du rejeu utilise une vraie base de test et FastAPI. Avec ces services démarrés, configure aussi `MAINTENAI_AI4I_TEST=true` et `ML_BASE_URL` pour exécuter ce test avec Maven. Définis aussi `MAINTENAI_AI4I_EVALUATION` vers `test_evaluation.json` pour vérifier l’affichage du rapport.
 
 ### Simuler une pompe centrifuge dans le tableau de bord
 
-Dans **Équipement de simulation**, choisis **Pompe centrifuge** puis clique sur **Lancer la simulation de la pompe**. Le flux rejoue les vibrations des essais réservés NLN-EMP Motor 4 sur deux canaux et y associe un débit synthétique. Après la prise de référence initiale, les scénarios de fermeture de vanne, déséquilibre et cavitation se répètent avec des retours à la normale, jusqu’à l’arrêt manuel ou la sortie du tableau de bord. L’historique du panneau affiche les 200 dernières observations.
+Dans **Équipement de simulation**, choisis un équipement actif de type **Pompe centrifuge** puis clique sur **Lancer la simulation de la pompe**. Le flux rejoue les vibrations des essais réservés NLN-EMP Motor 4 sur deux canaux et y associe un débit synthétique. Après la prise de référence initiale, les scénarios de fermeture de vanne, déséquilibre et cavitation se répètent avec des retours à la normale, jusqu’à l’arrêt manuel ou la sortie du tableau de bord. Le panneau affiche les 200 dernières observations et les prédictions enregistrées sont accessibles dans **Analyse**.
+
+Pour la pompe, le tour et la fraiseuse, les observations consécutives avec une
+détection alimentent la même alerte de simulation. Une observation sans détection
+termine l’épisode. Une panne rend l’alerte critique et une anomalie seule déclenche
+une alerte de vigilance. Depuis le panneau, ouvre **Consulter la dernière alerte**.
+Un Super Admin ou un responsable maintenance peut l’acquitter et planifier une
+intervention. Le technicien affecté peut la démarrer, rédiger son rapport et la
+terminer.
 
 Pour chaque observation de deux secondes simulées, FastAPI classe la même fenêtre avec la Random Forest Motor 4 et calcule les alertes SKAB à partir du débit et des deux valeurs RMS. La règle de débit compare la médiane des dix dernières mesures à la référence et confirme deux dépassements à 3 %. La règle vibratoire demande deux hausses conjointes d’au moins 5 %, dont une d’au moins 50 %. Les références utilisent les mesures de 30 à 60 secondes. La colonne **Anomalie** indique la baisse ou la hausse du débit, la hausse des vibrations ou les deux selon les règles déclenchées.
 

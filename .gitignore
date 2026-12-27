@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /backend/target/
+/backend/src/generated/prisma/
 .env
 .env.*
 !.env.example

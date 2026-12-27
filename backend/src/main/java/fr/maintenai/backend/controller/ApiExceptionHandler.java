@@ -47,6 +47,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MonitoringException.class)
     ResponseEntity<ErrorResponse> monitoringError(MonitoringException exception) {
         var status = switch (exception.reason()) {
+            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;
             case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;

@@ -10,16 +10,19 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 @EnabledIfEnvironmentVariable(named = "MAINTENAI_POSTGRES_TEST", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -32,6 +35,7 @@ class MonitoringIntegrationTest {
     @Autowired MachineRepository machines;
     @Autowired PredictionService predictions;
     @Autowired JdbcClient sql;
+    @MockitoBean TechnicianDirectory directory;
 
     @Test
     @EnabledIfEnvironmentVariable(named = "MAINTENAI_AI4I_TEST", matches = "true")
@@ -118,12 +122,13 @@ class MonitoringIntegrationTest {
         assertThat(service.acknowledge(alert.id(), "another").acknowledgedBy()).isEqualTo(acknowledged.acknowledgedBy());
 
         UUID technician = UUID.randomUUID();
-        var intervention = service.plan(new InterventionInput(alert.id(), technician, "Vérifier le refroidissement"));
+        when(directory.activeTechnicians()).thenReturn(List.of(new Technician(technician, "Technicien de recette")));
+        var intervention = service.plan(new InterventionInput(alert.id(), technician, "Vérifier le refroidissement", null));
         assertThat(service.interventions(technician)).extracting(Intervention::id).containsExactly(intervention.id());
         assertThatThrownBy(() -> service.intervention(intervention.id(), UUID.randomUUID()))
                 .isInstanceOf(MonitoringException.class);
         service.changeStatus(intervention.id(), technician, InterventionStatus.IN_PROGRESS);
-        service.addReport(intervention.id(), technician, technician.toString(), "Contrôle effectué.");
+        service.addReport(intervention.id(), technician, technician.toString(), new ReportInput("Contrôle effectué.", null, null));
         assertThat(service.changeStatus(intervention.id(), technician, InterventionStatus.COMPLETED).status())
                 .isEqualTo(InterventionStatus.COMPLETED);
         assertThat(service.reports(intervention.id(), technician)).extracting(Report::content)

@@ -8,16 +8,21 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
-export function useResource<T>(path: string) {
+export function useResource<T>(path: string, revision = 0) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    read<T>(path, controller.signal).then(setData).catch((failure) => {
+    read<T>(path, controller.signal).then((value) => {
+      if (!controller.signal.aborted) {
+        setError("");
+        setData(value);
+      }
+    }).catch((failure) => {
       if (!controller.signal.aborted) setError(failure.message);
     });
     return () => controller.abort();
-  }, [path]);
+  }, [path, revision]);
   return { data, setData, error };
 }
 

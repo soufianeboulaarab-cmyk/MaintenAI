@@ -1,7 +1,7 @@
 package fr.maintenai.backend.service;
 
 public class MonitoringException extends RuntimeException {
-    public enum Reason { NOT_FOUND, CONFLICT, UNAVAILABLE, UPSTREAM_FAILURE }
+    public enum Reason { INVALID_INPUT, NOT_FOUND, CONFLICT, UNAVAILABLE, UPSTREAM_FAILURE }
 
     private final Reason reason;
 

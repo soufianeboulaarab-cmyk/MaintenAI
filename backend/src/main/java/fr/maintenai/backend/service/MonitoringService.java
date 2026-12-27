@@ -15,10 +15,12 @@ import static fr.maintenai.backend.service.MonitoringException.Reason.*;
 public class MonitoringService {
     private final MonitoringRepository monitoring;
     private final MachineRepository machines;
+    private final TechnicianDirectory directory;
 
-    public MonitoringService(MonitoringRepository monitoring, MachineRepository machines) {
+    public MonitoringService(MonitoringRepository monitoring, MachineRepository machines, TechnicianDirectory directory) {
         this.monitoring = monitoring;
         this.machines = machines;
+        this.directory = directory;
     }
 
     @Transactional
@@ -59,8 +61,10 @@ public class MonitoringService {
 
     @Transactional
     public Intervention plan(InterventionInput input) {
+        var technician = directory.activeTechnicians().stream().filter(person -> person.id().equals(input.assigneeId()))
+                .findFirst().orElseThrow(() -> new MonitoringException(INVALID_INPUT, "Sélectionne un technicien actif."));
         alert(input.alertId());
-        return monitoring.insertIntervention(input).orElseThrow(() ->
+        return monitoring.insertIntervention(input, technician.name()).orElseThrow(() ->
                 new MonitoringException(CONFLICT, "Cette alerte a déjà une intervention."));
     }
 
@@ -86,9 +90,14 @@ public class MonitoringService {
     }
 
     @Transactional
-    public Report addReport(UUID id, UUID restrictedTo, String subject, String content) {
-        visibleIntervention(id, restrictedTo, true);
-        return monitoring.insertReport(id, subject, content);
+    public Report addReport(UUID id, UUID restrictedTo, String subject, ReportInput input) {
+        var intervention = visibleIntervention(id, restrictedTo, true);
+        boolean hasBefore = input.flowBeforeLMin() != null;
+        boolean hasAfter = input.flowAfterLMin() != null;
+        if (hasBefore != hasAfter || ("Pompe centrifuge".equals(intervention.machineType()) && !hasBefore)) {
+            throw new MonitoringException(INVALID_INPUT, "Renseigne les débits avant et après intervention.");
+        }
+        return monitoring.insertReport(id, subject, input);
     }
 
     public List<Report> reports(UUID id, UUID restrictedTo) {

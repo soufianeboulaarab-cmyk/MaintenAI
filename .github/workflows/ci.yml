@@ -93,7 +93,7 @@ jobs:
           curl --fail --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 --silent http://127.0.0.1:8080/equipements | grep -q '<title>MaintenAI</title>'
           curl --fail --silent http://127.0.0.1:8080/api/ready | grep -q '"status":"ready"'
           test "$(docker compose exec -T postgres psql -U maintenai -d maintenai -Atc "SELECT to_regclass('public.machine')")" = machine
-          test "$(docker compose exec -T postgres psql -U maintenai -d maintenai -Atc "SELECT success FROM flyway_schema_history WHERE version = '1'")" = t
+          test "$(docker compose exec -T postgres psql -U maintenai -d maintenai -Atc "SELECT count(*) FROM flyway_schema_history WHERE success AND version IN ('1', '4', '5')")" = 3
       - name: Vérifier FastAPI
         run: |
           for attempt in {1..20}; do

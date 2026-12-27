@@ -1,0 +1,4 @@
+{
+  "chatter": [{"session":"test-cut","seconds":3.5,"reference":1,"score":0.9,"alert":true}],
+  "spindle": [{"session":"test-cut","seconds":3.5,"reference":1,"score":0.8,"alert":true,"velocityMmS":7,"accelerationMmS2":100}]
+}

@@ -21,6 +21,15 @@ async def lifespan(app: FastAPI):
             app.state.failure_model = FailureModel(Path(directory))
         except (OSError, ValueError, KeyError, TypeError, ImportError):
             logger.exception("Impossible de charger le modèle AI4I.")
+    app.state.delayed_wear = None
+    wear_directory = os.getenv("MAINTENAI_AI4I_WEAR_DIR")
+    if wear_directory and app.state.failure_model is not None:
+        from app.services.ai4i_wear import DelayedWearModel
+
+        try:
+            app.state.delayed_wear = DelayedWearModel(Path(wear_directory), app.state.failure_model.sha256)
+        except (OSError, ValueError, KeyError, TypeError, ImportError):
+            logger.exception("Impossible de charger le détecteur d’usure différé.")
     app.state.pump_replay = None
     pump_directory = os.getenv("MAINTENAI_PUMP_MODEL_DIR")
     if pump_directory:
@@ -43,6 +52,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         app.state.failure_model = None
+        app.state.delayed_wear = None
         app.state.pump_replay = None
         app.state.machine_tool_anomaly = None
 

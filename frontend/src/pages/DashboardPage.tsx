@@ -17,7 +17,9 @@ type Equipment = { id: string; name: string; type: string; status: string };
 const simulationTypes = new Set(["Tour CNC", "Fraiseuse CNC", "Pompe centrifuge"]);
 
 export function DashboardPage({ canRun }: { canRun: boolean }) {
-  const { data, error } = useResource<Dashboard>("/api/dashboard");
+  const [alertRevision, setAlertRevision] = useState(0);
+  const { data, error } = useResource<Dashboard>("/api/dashboard", alertRevision);
+  const refreshAlerts = () => setAlertRevision((revision) => revision + 1);
   const machines = useResource<Equipment[]>("/api/machines");
   const [equipment, setEquipment] = useState("");
   const simulatable = machines.data?.filter((machine) => machine.status === "ACTIVE" && simulationTypes.has(machine.type));
@@ -39,8 +41,9 @@ export function DashboardPage({ canRun }: { canRun: boolean }) {
         {simulatable?.length === 0 && <p>Aucun équipement de simulation actif. <Link to="/equipements">Voir les équipements</Link></p>}
       </div>
       {simulatable?.map((machine) => <div key={machine.id} hidden={equipment !== machine.id}>
-        {machine.type === "Pompe centrifuge" ? <PumpSimulationPanel equipmentLabel={machine.name} />
-          : <Ai4iSimulationPanel equipmentLabel={machine.name} machineId={machine.id} />}
+        {machine.type === "Pompe centrifuge"
+          ? <PumpSimulationPanel equipmentLabel={machine.name} machineId={machine.id} onAlert={refreshAlerts} />
+          : <Ai4iSimulationPanel equipmentLabel={machine.name} machineId={machine.id} onAlert={refreshAlerts} />}
       </div>)}
     </>}
     {data && <>

@@ -19,7 +19,7 @@ public final class MonitoringDtos {
     public record Measurement(UUID id, UUID machineId, OffsetDateTime measuredAt, double temperatureC,
             double vibrationMmS, double currentA, int rotationalSpeedRpm) {}
 
-    public record Alert(UUID id, UUID measurementId, UUID machineId, String severity, String message,
+    public record Alert(UUID id, UUID measurementId, UUID predictionId, UUID machineId, String severity, String message,
             OffsetDateTime createdAt, OffsetDateTime acknowledgedAt, String acknowledgedBy) {}
 
     public record DashboardCounts(long machines, long activeMachines, long unavailableMachines,
@@ -37,18 +37,30 @@ public final class MonitoringDtos {
             int failures, double precision, double recall, double f1) {}
 
     public record InterventionInput(@NotNull UUID alertId, @NotNull UUID assigneeId,
-            @NotBlank @Size(max = 2000) String description) {}
+            @NotBlank @Size(max = 2000) String description, InterventionPriority priority) {
+        public InterventionInput {
+            if (priority == null) priority = InterventionPriority.NORMAL;
+        }
+    }
+
+    public record Technician(UUID id, String name) {}
+
+    public enum InterventionPriority { LOW, NORMAL, HIGH, URGENT }
 
     public enum InterventionStatus { PLANNED, IN_PROGRESS, COMPLETED }
 
     public record StatusInput(@NotNull InterventionStatus status) {}
 
     public record Intervention(UUID id, UUID alertId, UUID assigneeId, String description,
+            InterventionPriority priority, String assigneeName, String machineType,
             InterventionStatus status, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
 
-    public record ReportInput(@NotBlank @Size(max = 4000) String content) {}
+    public record ReportInput(@NotBlank @Size(max = 4000) String content,
+            @PositiveOrZero @Digits(integer = 8, fraction = 3) BigDecimal flowBeforeLMin,
+            @PositiveOrZero @Digits(integer = 8, fraction = 3) BigDecimal flowAfterLMin) {}
 
-    public record Report(UUID id, UUID interventionId, String authorId, String content, OffsetDateTime createdAt) {}
+    public record Report(UUID id, UUID interventionId, String authorId, String content,
+            BigDecimal flowBeforeLMin, BigDecimal flowAfterLMin, OffsetDateTime createdAt) {}
 
     public enum PredictionKind { FAILURE, ANOMALY, RUL }
 
@@ -61,6 +73,15 @@ public final class MonitoringDtos {
 
     public record PredictionInput(@NotNull UUID machineId, @NotNull PredictionKind kind, @Valid Ai4iInput ai4i) {}
 
+    public record SimulationStepInput(@NotNull UUID runId, @NotNull @PositiveOrZero Long step) {}
+
+    public record ReplayReference(@NotBlank @Size(max = 100) String session, @NotNull @PositiveOrZero Double seconds) {}
+
+    public record MachineToolStepInput(@NotNull UUID runId, @NotNull @PositiveOrZero Long step,
+            @NotNull @Valid Ai4iInput observation, @Valid ReplayReference chatter, @Valid ReplayReference spindle) {}
+
     public record Prediction(UUID id, UUID measurementId, UUID machineId, PredictionKind kind, String modelVersion,
-            String result, OffsetDateTime createdAt) {}
+            String result, OffsetDateTime createdAt, UUID simulationRunId, Long simulationStep, UUID simulationAlertId) {}
+
+    public record SimulationStep(Prediction prediction, boolean alertChanged) {}
 }

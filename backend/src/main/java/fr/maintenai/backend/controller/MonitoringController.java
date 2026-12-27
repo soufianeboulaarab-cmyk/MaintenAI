@@ -3,6 +3,8 @@ package fr.maintenai.backend.controller;
 import fr.maintenai.backend.dto.MonitoringDtos.*;
 import fr.maintenai.backend.service.MonitoringService;
 import fr.maintenai.backend.service.PredictionService;
+import fr.maintenai.backend.service.SimulationService;
+import fr.maintenai.backend.service.TechnicianDirectory;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -18,10 +20,15 @@ import java.util.UUID;
 class MonitoringController {
     private final MonitoringService monitoring;
     private final PredictionService predictions;
+    private final SimulationService simulations;
+    private final TechnicianDirectory technicianDirectory;
 
-    MonitoringController(MonitoringService monitoring, PredictionService predictions) {
+    MonitoringController(MonitoringService monitoring, PredictionService predictions, SimulationService simulations,
+            TechnicianDirectory technicianDirectory) {
         this.monitoring = monitoring;
         this.predictions = predictions;
+        this.simulations = simulations;
+        this.technicianDirectory = technicianDirectory;
     }
 
     @PostMapping("/api/measurements")
@@ -43,6 +50,16 @@ class MonitoringController {
     @GetMapping("/api/simulations/pump/{step}")
     JsonNode pumpStep(@PathVariable long step) {
         return predictions.pumpStep(step);
+    }
+
+    @PostMapping("/api/simulations/{machineId}/pump")
+    SimulationStep recordPumpStep(@PathVariable UUID machineId, @Valid @RequestBody SimulationStepInput input) {
+        return simulations.pump(machineId, input);
+    }
+
+    @PostMapping("/api/simulations/{machineId}/machine-tool")
+    SimulationStep recordMachineToolStep(@PathVariable UUID machineId, @Valid @RequestBody MachineToolStepInput input) {
+        return simulations.machineTool(machineId, input);
     }
 
     @GetMapping("/api/predictions/baseline")
@@ -75,6 +92,11 @@ class MonitoringController {
         return monitoring.interventions(assigneeScope(identity));
     }
 
+    @GetMapping("/api/technicians")
+    List<Technician> technicians() {
+        return technicianDirectory.activeTechnicians();
+    }
+
     @PostMapping("/api/interventions")
     @ResponseStatus(HttpStatus.CREATED)
     Intervention plan(@Valid @RequestBody InterventionInput input) {
@@ -94,7 +116,7 @@ class MonitoringController {
     @PostMapping("/api/interventions/{id}/reports")
     @ResponseStatus(HttpStatus.CREATED)
     Report report(@PathVariable UUID id, @Valid @RequestBody ReportInput input, JwtAuthenticationToken identity) {
-        return monitoring.addReport(id, assigneeScope(identity), identity.getToken().getSubject(), input.content());
+        return monitoring.addReport(id, assigneeScope(identity), identity.getToken().getSubject(), input);
     }
 
     @GetMapping("/api/interventions/{id}/reports")

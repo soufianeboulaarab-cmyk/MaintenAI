@@ -11,6 +11,10 @@ import java.util.UUID;
 
 @Repository
 public class MonitoringRepository {
+    private static final String PREDICTION_COLUMNS = """
+            id, measurement_id, machine_id, kind, model_version, result::text AS result, created_at,
+            simulation_run_id, simulation_step, simulation_alert_id
+            """;
     private final JdbcClient sql;
 
     public MonitoringRepository(JdbcClient sql) {
@@ -69,6 +73,34 @@ public class MonitoringRepository {
                 .param("machine", measurement.machineId()).param("severity", severity).param("message", message).update();
     }
 
+    public UUID insertSimulationAlert(Prediction prediction, String severity, String message, String types) {
+        return sql.sql("""
+                INSERT INTO alert (id, prediction_id, machine_id, severity, message, detection_types)
+                VALUES (:id, :prediction, :machine, :severity, :message, CAST(:types AS jsonb))
+                RETURNING id
+                """).param("id", UUID.randomUUID()).param("prediction", prediction.id())
+                .param("machine", prediction.machineId()).param("severity", severity)
+                .param("message", message).param("types", types).query(UUID.class).single();
+    }
+
+    public String simulationAlertTypes(UUID alertId) {
+        return sql.sql("SELECT detection_types::text FROM alert WHERE id=:id")
+                .param("id", alertId).query(String.class).single();
+    }
+
+    public void updateSimulationAlert(UUID alertId, String severity, String message, String types) {
+        sql.sql("""
+                UPDATE alert SET severity=:severity, message=:message, detection_types=CAST(:types AS jsonb)
+                WHERE id=:id
+                """).param("id", alertId).param("severity", severity).param("message", message)
+                .param("types", types).update();
+    }
+
+    public Optional<String> lockActiveMachineType(UUID machineId) {
+        return sql.sql("SELECT type FROM machine WHERE id=:id AND status='ACTIVE' FOR UPDATE")
+                .param("id", machineId).query(String.class).optional();
+    }
+
     public List<Alert> alerts() {
         return recentAlerts(100);
     }
@@ -84,39 +116,47 @@ public class MonitoringRepository {
                 """).param("id", id).param("subject", subject).query(Alert.class).optional();
     }
 
-    public Optional<Intervention> insertIntervention(InterventionInput input) {
+    private static final String INTERVENTION_COLUMNS = """
+            intervention.*, (SELECT m.type FROM alert a JOIN machine m ON m.id = a.machine_id
+                WHERE a.id = intervention.alert_id) AS machine_type
+            """;
+
+    public Optional<Intervention> insertIntervention(InterventionInput input, String assigneeName) {
         return sql.sql("""
-                INSERT INTO intervention (id, alert_id, assignee_id, description, status)
-                VALUES (:id, :alert, :assignee, :description, 'PLANNED')
-                ON CONFLICT (alert_id) DO NOTHING RETURNING *
-                """).param("id", UUID.randomUUID()).param("alert", input.alertId())
+                INSERT INTO intervention (id, alert_id, assignee_id, assignee_name, description, priority, status)
+                VALUES (:id, :alert, :assignee, :name, :description, :priority, 'PLANNED')
+                ON CONFLICT (alert_id) DO NOTHING RETURNING
+                """ + INTERVENTION_COLUMNS).param("id", UUID.randomUUID()).param("alert", input.alertId())
                 .param("assignee", input.assigneeId()).param("description", input.description().strip())
+                .param("name", assigneeName).param("priority", input.priority().name())
                 .query(Intervention.class).optional();
     }
 
     public List<Intervention> interventions(UUID assignee) {
         var where = assignee == null ? "" : "WHERE assignee_id=:assignee ";
-        var query = sql.sql("SELECT * FROM intervention " + where + "ORDER BY created_at DESC, id DESC LIMIT 100");
+        var query = sql.sql("SELECT " + INTERVENTION_COLUMNS + "FROM intervention " + where
+                + "ORDER BY created_at DESC, id DESC LIMIT 100");
         if (assignee != null) query.param("assignee", assignee);
         return query.query(Intervention.class).list();
     }
 
     public Optional<Intervention> intervention(UUID id, boolean lock) {
-        return sql.sql("SELECT * FROM intervention WHERE id=:id" + (lock ? " FOR UPDATE" : ""))
+        return sql.sql("SELECT " + INTERVENTION_COLUMNS + "FROM intervention WHERE id=:id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query(Intervention.class).optional();
     }
 
     public Intervention updateStatus(UUID id, InterventionStatus status) {
-        return sql.sql("UPDATE intervention SET status=:status, updated_at=now() WHERE id=:id RETURNING *")
+        return sql.sql("UPDATE intervention SET status=:status, updated_at=now() WHERE id=:id RETURNING " + INTERVENTION_COLUMNS)
                 .param("id", id).param("status", status.name()).query(Intervention.class).single();
     }
 
-    public Report insertReport(UUID id, String subject, String content) {
+    public Report insertReport(UUID id, String subject, ReportInput input) {
         return sql.sql("""
-                INSERT INTO intervention_report (id, intervention_id, author_id, content)
-                VALUES (:id, :intervention, :author, :content) RETURNING *
+                INSERT INTO intervention_report (id, intervention_id, author_id, content, flow_before_l_min, flow_after_l_min)
+                VALUES (:id, :intervention, :author, :content, :before, :after) RETURNING *
                 """).param("id", UUID.randomUUID()).param("intervention", id).param("author", subject)
-                .param("content", content.strip()).query(Report.class).single();
+                .param("content", input.content().strip()).param("before", input.flowBeforeLMin(), Types.NUMERIC)
+                .param("after", input.flowAfterLMin(), Types.NUMERIC).query(Report.class).single();
     }
 
     public List<Report> reports(UUID id) {
@@ -130,16 +170,50 @@ public class MonitoringRepository {
         return sql.sql("""
                 INSERT INTO prediction (id, measurement_id, machine_id, kind, model_version, result, ai4i_input)
                 VALUES (:id, :measurement, :machine, :kind, :version, CAST(:result AS jsonb), CAST(:ai4i AS jsonb))
-                RETURNING id, measurement_id, machine_id, kind, model_version, result::text AS result, created_at
-                """).param("id", UUID.randomUUID()).param("measurement", measurementId, Types.OTHER)
+                RETURNING
+                """ + PREDICTION_COLUMNS).param("id", UUID.randomUUID()).param("measurement", measurementId, Types.OTHER)
                 .param("machine", machineId).param("kind", kind.name())
                 .param("version", version).param("result", result).param("ai4i", ai4iInput, Types.VARCHAR)
                 .query(Prediction.class).single();
     }
 
-    public List<Prediction> predictions(UUID machineId) {
+    public Prediction insertSimulationPrediction(UUID machine, UUID run, long step, String version,
+            String result, String ai4iInput) {
         return sql.sql("""
-                SELECT id, measurement_id, machine_id, kind, model_version, result::text AS result, created_at
+                INSERT INTO prediction (id, machine_id, kind, model_version, result, ai4i_input,
+                                        simulation_run_id, simulation_step)
+                VALUES (:id, :machine, 'FAILURE', :version, CAST(:result AS jsonb), CAST(:ai4i AS jsonb), :run, :step)
+                RETURNING
+                """ + PREDICTION_COLUMNS).param("id", UUID.randomUUID()).param("machine", machine)
+                .param("version", version).param("result", result).param("ai4i", ai4iInput, Types.VARCHAR)
+                .param("run", run).param("step", step).query(Prediction.class).single();
+    }
+
+    public Optional<Prediction> latestSimulationPrediction(UUID machine, UUID run) {
+        return sql.sql("SELECT " + PREDICTION_COLUMNS + """
+                FROM prediction WHERE machine_id=:machine AND simulation_run_id=:run
+                ORDER BY simulation_step DESC LIMIT 1
+                """).param("machine", machine).param("run", run).query(Prediction.class).optional();
+    }
+
+    public Optional<Prediction> simulationPrediction(UUID machine, UUID run, long step) {
+        return sql.sql("SELECT " + PREDICTION_COLUMNS + """
+                FROM prediction WHERE machine_id=:machine AND simulation_run_id=:run AND simulation_step=:step
+                """).param("machine", machine).param("run", run).param("step", step).query(Prediction.class).optional();
+    }
+
+    public Prediction linkSimulationAlert(UUID predictionId, UUID alertId) {
+        return sql.sql("UPDATE prediction SET simulation_alert_id=:alert WHERE id=:id RETURNING " + PREDICTION_COLUMNS)
+                .param("id", predictionId).param("alert", alertId).query(Prediction.class).single();
+    }
+
+    public void updateSimulationPredictionResult(UUID predictionId, String result) {
+        sql.sql("UPDATE prediction SET result=CAST(:result AS jsonb) WHERE id=:id")
+                .param("id", predictionId).param("result", result).update();
+    }
+
+    public List<Prediction> predictions(UUID machineId) {
+        return sql.sql("SELECT " + PREDICTION_COLUMNS + """
                 FROM prediction WHERE machine_id=:id ORDER BY created_at DESC, id DESC LIMIT 100
                 """).param("id", machineId).query(Prediction.class).list();
     }
